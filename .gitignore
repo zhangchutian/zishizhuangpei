@@ -1,0 +1,7 @@
+node_modules/
+tools/.tmp/
+__pycache__/
+*.pyc
+*.part
+.DS_Store
+Thumbs.db

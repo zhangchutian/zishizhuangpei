@@ -1,0 +1,22 @@
+{
+  "name": "zishizhuangpei",
+  "version": "0.1.0",
+  "private": true,
+  "description": "识字装配厂 v0.1：给 5 岁孩子的识字 + 数感单文件离线小游戏",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "pretest": "node tools/build.mjs",
+    "test": "node --test --test-concurrency=1 tests/app.test.mjs tests/dist.test.mjs tests/tools.test.mjs",
+    "test:app": "node --test tests/app.test.mjs",
+    "test:dist": "node --test tests/dist.test.mjs",
+    "test:tools": "node --test tests/tools.test.mjs",
+    "build": "node tools/build.mjs",
+    "voice:manifest": "node tools/voice-manifest.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "31.1.0"
+  }
+}
