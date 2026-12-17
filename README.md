@@ -17,6 +17,8 @@
 
 ## 打开玩
 
+**在线试玩：[https://zhangchutian.github.io/zishizhuangpei/](https://zhangchutian.github.io/zishizhuangpei/)**（GitHub Pages，手机、平板、电脑均可打开）。
+
 双击 **[web/index.html](web/index.html)**（Chrome / Edge；手机、平板、电脑都能打开）。
 
 - 单文件、可离线：317 条中文语音已经内嵌，不联网、不装依赖、不用起服务器。
@@ -44,6 +46,7 @@ npm test
 
 - `npm test` 的 `pretest` 会先重新执行 `npm run build` 刷新 [web/index.html](web/index.html)，再跑全部测试。测试依赖只有 `package.json` / `package-lock.json` 锁定的 jsdom 31.1.0；不再依赖 `JSDOM_DIR`、同级的其他项目或全局安装。Node 20 加载 jsdom 31 会报 `ERR_REQUIRE_ESM`。
 - 推送和拉取请求会由 [.github/workflows/ci.yml](.github/workflows/ci.yml) 在 Node 24 上自动执行 `npm ci` 和 `npm test`。
+- 推送到 `main` 或手动运行 [pages.yml](.github/workflows/pages.yml)，会重新构建、测试并把单文件页面发布到 GitHub Pages。
 - 共 20 项自动化测试：17 项应用测试会走完 A 线全部 86 题、B 线 B1–B6 共 48 题、2 项拓展 12 题、6 张综合工单的答题与动手步骤，还覆盖 A3 按字形位置摆放与结构说明、数数题题面不重复追问、操作提示音与分组开场白进离线清单、对料单 W6 由孩子亲手配对再找多余块及其中间语音反馈、「再数一遍」逐个数、B5/B6 穿插解锁、选做挑战从一开始可玩且不会提前解锁工单、系统 / 内置语音双向失败回退、键盘与焦点、坏档备份与写失败保护、多标签页同步、家长页、存档恢复、横屏样式和离线产物完整性检查。第 18 项是真实产物冒烟测试：直接用 jsdom 加载构建后的 `web/index.html`（不读取 `src`），从首页点到 A 线第一题，并确认内嵌语音与最新家长入口文案已生效、新文案对应重录后的 0284.mp3 且内嵌字节与它一致。另有 2 项工具回归测试：直接运行 `tools/build.mjs`，确认语音索引缺一条题库文案、或索引里的 data URI 过小时，都会报错且不写出产物。亮灯只记录练过一次，不代表已经掌握；进度记录不统计错误次数、提示使用或是否独立完成。
 - 离线语音包在 [web/audio/](web/audio/) 共 317 条，构建时会内嵌进单文件。改过题面或语音文案后，在联网的开发机上依次运行 `npm run voice:manifest`、`python tools/tts.py`、`npm run build`（需要 `pip install edge-tts`）。`tools/tts.py` 会对照 `web/audio/tts-cache.json` 里的内容指纹（文本 + 声音 + 语速 + 音高）判断是否重录：末尾追加、原地改文案或文件缺失时只补对应条目；中间插入、删除或重排会让后面的条目换编号并重新合成，要全部重录可加 `--force`。只想试听前几条可加 `--limit N`，它只写 `tools/.tmp/tts-limit`，不会改正式索引和缓存。构建时会对照 `src/data.js` 的 `collectVoiceTexts()` 检查索引既不缺项也不多余，并逐个核对 mp3 或 data URI 是否缺失、过小；有问题直接报错退出。只想先用系统语音调试可运行 `node tools/build.mjs --no-audio`。
 
