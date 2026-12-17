@@ -1,7 +1,8 @@
 /* 识字装配厂 v0.1 · 界面层
  * 全部界面都在这一个文件里：首页（一厂两线）→ A 线字表/题型 → 题目
  * → B 线台阶 → 综合工单 → 家长页。
- * 规则在 logic.js，内容在 data.js，语音文件由 build.mjs 内嵌成 ZSZP_AUDIO。
+ * 规则在 logic.js，内容在 data.js，语音由 build.mjs 内嵌成 ZSZP_AUDIO（离线版）
+ * 或输出成 ZSZP_AUDIO_FILES + audio/*.mp3（在线版，用到哪条加载哪条）。
  */
 (function () {
   'use strict';
@@ -9,6 +10,9 @@
   const D = window.ZSZP_DATA;
   const L = window.ZSZP_LOGIC;
   const AUDIO = window.ZSZP_AUDIO || {};
+  const AUDIO_FILES = window.ZSZP_AUDIO_FILES || {};
+  const AUDIO_BASE = typeof window.ZSZP_AUDIO_BASE === 'string' ? window.ZSZP_AUDIO_BASE : 'audio/';
+  const AUDIO_EXTERNAL = Object.keys(AUDIO_FILES).length > 0;
   const SILENT = !!window.__ZSZP_TEST__;
   const app = document.getElementById('app');
   const storage = (function () {
@@ -46,7 +50,7 @@
   };
 
   /* ============================================================
-   * 语音：内置离线语音包（ZSZP_AUDIO，text → data URI）优先；
+   * 语音：内置语音包优先（离线版是 text → data URI；在线版是 text → audio/*.mp3）；
    * 没有对应录音时退回系统 speechSynthesis。全部静默失败都不拦游戏。
    * ============================================================ */
   const Speech = (function () {
@@ -97,8 +101,14 @@
       if (audioEl) { try { audioEl.pause(); audioEl.currentTime = 0; } catch (e) {} audioEl = null; }
       stopTts();
     }
+    function audioSrc(text) {
+      if (Object.prototype.hasOwnProperty.call(AUDIO, text)) return AUDIO[text];
+      if (Object.prototype.hasOwnProperty.call(AUDIO_FILES, text)) return AUDIO_BASE + AUDIO_FILES[text];
+      return '';
+    }
+    function hasAudio(text) { return !!audioSrc(text); }
     function playFile(text, done, onFail) {
-      const src = AUDIO[text];
+      const src = audioSrc(text);
       if (!src) { if (onFail) onFail(); else done(); return; }
       let fin = false, a = null, guard = 0;
       const finish = function (failed) {
@@ -155,11 +165,11 @@
           if (mine !== turn) return;
           // 系统朗读卡住/报错时先收掉它，免得它稍后又开口和内置录音叠在一起。
           try { window.speechSynthesis.cancel(); } catch (e) {}
-          if (AUDIO[text]) playFile(text, done); else done();
+          if (hasAudio(text)) playFile(text, done); else done();
         });
         return;
       }
-      if (AUDIO[text]) {
+      if (hasAudio(text)) {
         const mine = turn;
         /* 录音放不出来（解码失败、自动播放被拦、超时）时，用中文系统声音接着读；
          * 已经被 stop()/新的朗读取代的旧录音不准回退，避免迟到的声音。 */
@@ -196,7 +206,7 @@
       say: say, saySeq: saySeq, stop: stop,
       ttsAvailable: ttsAvailable,
       zhName: function () { return zhVoice ? (zhVoice.name || '中文') : ''; },
-      voiceCount: function () { return Object.keys(AUDIO).length; }
+      voiceCount: function () { return new Set(Object.keys(AUDIO).concat(Object.keys(AUDIO_FILES))).size; }
     };
   })();
 
@@ -1279,8 +1289,11 @@
     }).join('');
     const aDone = Object.keys(S.aSolved).filter(function (k) { return !!D.A_BY_ID[k]; }).length;
     const aTotal = D.A_QUESTIONS.length;
+    const packLabel = AUDIO_EXTERNAL ? '内置语音（在线）' : '内置语音（离线）';
     const voiceInfo = S.voice === 'pack'
-      ? '内置语音：' + Speech.voiceCount() + ' 条预录，断网也能用。'
+      ? (AUDIO_EXTERNAL
+        ? '内置语音：' + Speech.voiceCount() + ' 条预录，用到哪条加载哪条。'
+        : '内置语音：' + Speech.voiceCount() + ' 条预录，断网也能用。')
       : '系统语音：' + (!Speech.ttsAvailable() ? '这个浏览器没有 speechSynthesis，会自动改用内置语音'
         : (Speech.zhName() || '没有找到中文声音，会自动改用内置语音'));
     return '<div class="screen parent-screen">'
@@ -1295,7 +1308,7 @@
       + '<label class="p-switch"><input type="checkbox" data-act="toggle-openall"' + (S.openAll ? ' checked' : '') + '><span>全部解锁（跳过台阶，工单也直接出现）</span></label>'
       + '<p class="p-note">默认：本阶 8 道题都答对过就亮灯并解锁下一阶；B5 加法、B6 减法可以穿插着做，两阶都亮灯（或 A 线 24 个字都练过），综合工单就会出现。亮灯只是练习记录，不等于已经掌握；这里不记录错误次数，也不记录是否独立作答。</p></section>'
       + '<section class="p-card"><h2>语音</h2>'
-      + '<div class="p-voice"><button class="vbtn' + (S.voice === 'pack' ? ' on' : '') + '" data-act="voice-mode" data-val="pack" aria-pressed="' + (S.voice === 'pack' ? 'true' : 'false') + '">内置语音（离线）</button><button class="vbtn' + (S.voice === 'sys' ? ' on' : '') + '" data-act="voice-mode" data-val="sys" aria-pressed="' + (S.voice === 'sys' ? 'true' : 'false') + '">系统语音</button></div>'
+      + '<div class="p-voice"><button class="vbtn' + (S.voice === 'pack' ? ' on' : '') + '" data-act="voice-mode" data-val="pack" aria-pressed="' + (S.voice === 'pack' ? 'true' : 'false') + '">' + packLabel + '</button><button class="vbtn' + (S.voice === 'sys' ? ' on' : '') + '" data-act="voice-mode" data-val="sys" aria-pressed="' + (S.voice === 'sys' ? 'true' : 'false') + '">系统语音</button></div>'
       + '<p class="p-note">' + esc(voiceInfo) + '</p>'
       + '<button class="btn soft" data-act="voice-test"><span aria-hidden="true">🔊</span> 点这里试一下声音</button></section>'
       + '<section class="p-card"><h2>重置</h2>'

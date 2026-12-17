@@ -9,11 +9,12 @@
   },
   "scripts": {
     "pretest": "node tools/build.mjs",
-    "test": "node --test --test-concurrency=1 tests/app.test.mjs tests/dist.test.mjs tests/tools.test.mjs",
+    "test": "node --test --test-concurrency=1 tests/app.test.mjs tests/dist.test.mjs tests/tools.test.mjs tests/pages.test.mjs",
     "test:app": "node --test tests/app.test.mjs",
     "test:dist": "node --test tests/dist.test.mjs",
     "test:tools": "node --test tests/tools.test.mjs",
     "build": "node tools/build.mjs",
+    "build:pages": "node tools/build.mjs --external-audio --out _site/index.html",
     "voice:manifest": "node tools/voice-manifest.mjs"
   },
   "devDependencies": {

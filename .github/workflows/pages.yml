@@ -32,10 +32,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build and test
         run: npm test
-      - name: Prepare static site
-        run: |
-          mkdir -p _site
-          cp web/index.html _site/index.html
+      - name: Build lightweight Pages site
+        run: npm run build:pages
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
