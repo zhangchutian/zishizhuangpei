@@ -35,6 +35,8 @@
   let parentHoldFired = false;
   let dragState = null;
   let gameTimer = 0;
+  let gameTicker = 0;
+  const gameTimers = [];
   const spokenLog = [];
 
   /* ============================================================
@@ -54,9 +56,9 @@
    * 休息角：单纯好玩的小游戏。没有输赢，不记分，不写进学习存档。
    * ============================================================ */
   const GAMES = [
-    { id: 'bubble', name: '戳泡泡', tag: '啵啵啵，戳个痛快' },
-    { id: 'memory', name: '翻翻配对', tag: '记住位置，配成一对' },
-    { id: 'stack', name: '叠高高', tag: '挑块积木，叠座小塔' }
+    { id: 'bubble', name: '戳泡泡', tag: '泡泡往上飘，连破更响' },
+    { id: 'memory', name: '翻翻配对', tag: '认零件配对，一关比一关多' },
+    { id: 'stack', name: '叠高高', tag: '看准塔顶松爪，歪了会晃倒' }
   ];
   const GAME_ICONS = {
     bubble: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="17" cy="30" r="12" fill="#8fd3ef"/><circle cx="34" cy="15" r="8" fill="#ffd36e"/><circle cx="13" cy="25" r="3" fill="#fff" opacity=".8"/><circle cx="32" cy="12" r="2" fill="#fff" opacity=".8"/><circle cx="21" cy="35" r="2" fill="#fff" opacity=".5"/></svg>',
@@ -263,7 +265,11 @@
       good: function () { tone(523.25, 0.16, 'triangle', 0.1, 0); tone(659.25, 0.16, 'triangle', 0.1, 0.11); tone(783.99, 0.24, 'triangle', 0.11, 0.22); },
       soft: function () { tone(220, 0.15, 'sine', 0.07, 0, 180); },
       lamp: function () { tone(659.25, 0.2, 'triangle', 0.1, 0); tone(987.77, 0.34, 'triangle', 0.1, 0.16); },
-      merge: function () { tone(392, 0.12, 'triangle', 0.09, 0); tone(587.33, 0.16, 'triangle', 0.09, 0.1); tone(783.99, 0.26, 'triangle', 0.11, 0.2); }
+      merge: function () { tone(392, 0.12, 'triangle', 0.09, 0); tone(587.33, 0.16, 'triangle', 0.09, 0.1); tone(783.99, 0.26, 'triangle', 0.11, 0.2); },
+      pop: function (combo) { const n = Math.min(8, Math.max(1, combo || 1)); tone(470 + n * 55, 0.085, 'sine', 0.11, 0, 760 + n * 70); },
+      sparkle: function () { tone(1318.5, 0.12, 'triangle', 0.06, 0); tone(1760, 0.18, 'triangle', 0.05, 0.06); },
+      stack: function (n) { tone(175 + Math.min(n || 1, 7) * 15, 0.11, 'sine', 0.12, 0, 125); },
+      tumble: function () { tone(270, 0.3, 'triangle', 0.07, 0, 110); tone(145, 0.32, 'sawtooth', 0.035, 0.07, 75); }
     };
   })();
 
@@ -367,10 +373,29 @@
   function show(v) {
     Speech.stop();
     clearHint();
-    clearTimeout(gameTimer);
-    gameTimer = 0;
+    clearGameTimers();
     view = v;
     render();
+  }
+  function clearGameTimers() {
+    clearTimeout(gameTimer);
+    gameTimer = 0;
+    if (gameTicker) { clearInterval(gameTicker); gameTicker = 0; }
+    while (gameTimers.length) clearTimeout(gameTimers.pop());
+  }
+  /* 休息角的延迟动作统一登记，离开游戏时一次清干净。 */
+  function gameLater(fn, ms) {
+    const id = setTimeout(function () {
+      const i = gameTimers.indexOf(id);
+      if (i >= 0) gameTimers.splice(i, 1);
+      fn();
+    }, ms);
+    gameTimers.push(id);
+    return id;
+  }
+  function startGameTicker(fn, ms) {
+    if (gameTicker) clearInterval(gameTicker);
+    gameTicker = setInterval(fn, ms);
   }
 
   function topbar(title, backAct, opts) {
@@ -1367,130 +1392,344 @@
     return a;
   }
 
-  /* ----- 小游戏 1：戳泡泡 ----- */
-  const BUBBLE_TOTAL = 12;
-  const BUBBLE_WORDS = ['啵', '噗', '咕', '啪'];
-  const BUBBLE_HUES = [198, 38, 332, 150, 262, 14];
-  function bubbleLayout(round) {
-    const rnd = D.mulberry32(D.hashStr('bubble-layout:' + round));
-    const cells = shuffleOrder(BUBBLE_TOTAL, rnd);
-    return cells.map(function (cell, i) {
-      const col = cell % 4, row = Math.floor(cell / 4);
-      const left = ((col + 0.5) * 25 + (rnd() * 2.4 - 1.2)).toFixed(2);
-      const top = ((row + 0.5) * 33.33 + (rnd() * 6 - 3)).toFixed(2);
-      const hue = BUBBLE_HUES[(i + round) % BUBBLE_HUES.length];
-      const dur = (3.2 + ((i * 5 + round) % 5) * 0.33).toFixed(2);
-      const delay = (-((i * 0.37) % 2.4)).toFixed(2);
-      return { left: left, top: top, hue: hue, dur: dur, delay: delay };
-    });
+  /* ----- 小游戏 1：戳泡泡 -----
+   * 三波浪花。泡泡从池底往上飘，飘出池口就不算；点破泡泡，手快能连破，
+   * 金泡泡还会把当时池里的其他泡泡一起带走。漏掉不罚，池子会补上新泡泡。 */
+  const BUBBLE_WAVES = [
+    { need: 5, active: 3, minMs: 7600, maxMs: 9400, goldEvery: 3 },
+    { need: 6, active: 4, minMs: 6400, maxMs: 8000, goldEvery: 3 },
+    { need: 7, active: 4, minMs: 5400, maxMs: 7000, goldEvery: 3 }
+  ];
+  const BUBBLE_WORDS = ['啵', '噗', '咕', '啪', '噜', '哇'];
+  const BUBBLE_HUES = [198, 38, 330, 154, 264, 16, 184];
+  const BUBBLE_LANES = [22, 50, 78, 36, 64];
+  const BUBBLE_COMBO_MS = 1350;
+  function bubbleSpec() {
+    return BUBBLE_WAVES[Math.min(BUBBLE_WAVES.length - 1, Math.max(0, (view.wave || 1) - 1))];
   }
-  function renderBubble() {
-    const popped = view.popped || {};
-    const count = Object.keys(popped).length;
-    const bubbles = bubbleLayout(view.round || 1).map(function (p, i) {
-      const on = !!popped[i];
-      return '<button class="bubble' + (on ? ' is-popped' : '') + '" style="left:' + p.left + '%;top:' + p.top + '%;--h:' + p.hue + ';--dur:' + p.dur + 's;--delay:' + p.delay + 's" data-act="bubble-pop" data-idx="' + i + '" tabindex="' + (on ? '-1' : '0') + '" aria-label="' + (on ? '泡泡，已经戳破' : '戳破这个泡泡') + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="bubble-word" aria-hidden="true">' + BUBBLE_WORDS[i % BUBBLE_WORDS.length] + '</span></button>';
-    }).join('');
-    return '<div class="screen game-screen bubble-screen">'
-      + topbar('戳泡泡', 'nav-home')
-      + '<main class="screen-body game-body bubble-body">'
-      + promptCard(D.LINES.gameBubbleIntro)
-      + '<div class="game-meter" role="status" aria-live="polite">已经戳破 <b id="bubble-count">' + count + '</b> / ' + BUBBLE_TOTAL + ' 个泡泡</div>'
-      + '<div class="bubble-pond' + (view.done ? ' is-done' : '') + '">' + bubbles + '</div>'
-      + (view.done
-        ? '<div class="game-result success-panel compact" role="status"><div class="success-flash">' + esc(D.LINES.gameBubbleDone) + '</div><div class="success-actions"><button class="btn primary" data-act="bubble-again">再玩一池</button><button class="btn soft" data-act="nav-home">回首页</button></div></div>'
-        : '')
-      + '</main></div>';
+  function bubbleSpeedFactor() {
+    return Math.max(0.72, 1 - Math.max(0, (view.round || 1) - 1) * 0.05);
   }
-  function popBubble(el) {
-    if (view.name !== 'game-bubble' || view.done) return;
-    const idx = Number(el.getAttribute('data-idx'));
-    if (!Number.isInteger(idx) || idx < 0 || idx >= BUBBLE_TOTAL || view.popped[idx]) return;
-    view.popped[idx] = true;
-    el.classList.add('is-popped');
-    el.setAttribute('tabindex', '-1');
-    el.setAttribute('aria-pressed', 'true');
-    el.setAttribute('aria-label', '泡泡，已经戳破');
-    SFX.tap();
-    const n = Object.keys(view.popped).length;
-    const countEl = document.getElementById('bubble-count');
-    if (countEl) countEl.textContent = String(n);
-    if (n >= BUBBLE_TOTAL) {
-      view.done = true;
-      focusSelOnce = '.game-result .btn.primary';
-      render();
-      SFX.good();
-      Speech.say(D.LINES.gameBubbleDone);
+  function bubbleProgress(b, now) {
+    return Math.max(0, Math.min(1.08, (now - b.startAt) / b.duration));
+  }
+  function bubbleXY(b, progress) {
+    const p = Math.max(0, Math.min(1, progress));
+    return { x: b.x + b.drift * p, y: 102 - 111 * p };
+  }
+  function addBubbleToPool() {
+    const spec = bubbleSpec();
+    const seq = view.seq++;
+    const rnd = D.mulberry32(D.hashStr('bubble-v2:' + view.round + ':' + view.wave + ':' + seq));
+    const gold = seq > 0 && seq % spec.goldEvery === 0;
+    const sizes = [68, 82, 74, 90];
+    const size = gold ? 88 : sizes[seq % sizes.length];
+    const b = {
+      id: seq,
+      gold: gold,
+      word: gold ? '✦' : BUBBLE_WORDS[(seq + view.wave - 1) % BUBBLE_WORDS.length],
+      hue: gold ? 42 : BUBBLE_HUES[(seq + view.wave - 1) % BUBBLE_HUES.length],
+      size: size,
+      x: BUBBLE_LANES[seq % BUBBLE_LANES.length] + (rnd() * 9 - 4.5),
+      drift: rnd() * 13 - 6.5,
+      startAt: Date.now(),
+      duration: (spec.minMs + rnd() * (spec.maxMs - spec.minMs)) * bubbleSpeedFactor() * (gold ? 0.9 : 1),
+      state: 'active'
+    };
+    view.bubbles.push(b);
+    return b;
+  }
+  function fillBubblePool() {
+    const spec = bubbleSpec();
+    let active = view.bubbles.filter(function (b) { return b.state === 'active'; }).length;
+    while (active < spec.active && view.popped + active < spec.need) {
+      addBubbleToPool();
+      active++;
     }
   }
+  function renderBubble() {
+    const spec = bubbleSpec();
+    const wave = view.wave || 1;
+    const now = Date.now();
+    const bubbles = view.bubbles.filter(function (b) { return b.state === 'active'; }).map(function (b) {
+      const pos = bubbleXY(b, bubbleProgress(b, now));
+      return '<button type="button" class="bubble' + (b.gold ? ' is-gold' : '') + '" style="left:' + pos.x.toFixed(2) + '%;top:' + pos.y.toFixed(2) + '%;--bsize:' + b.size + 'px;--h:' + b.hue + '" data-act="bubble-pop" data-idx="' + b.id + '" aria-label="' + (b.gold ? '金泡泡，戳破它会把还没飘走的泡泡一起带着破' : '泡泡，快要飘走了，快戳破它') + '" aria-pressed="false"><span class="bubble-word" aria-hidden="true">' + b.word + '</span></button>';
+    }).join('');
+    const dots = BUBBLE_WAVES.map(function (_, i) {
+      return '<i class="' + (i < wave - 1 ? 'is-done' : i === wave - 1 ? 'is-now' : '') + '"></i>';
+    }).join('');
+    const comboText = view.combo >= 2 ? '连破 ×' + view.combo : '金泡泡会连破';
+    let result = '';
+    if (view.phase === 'clear') {
+      result = '<div class="game-result success-panel compact bubble-result" role="status"><div class="success-flash">第 ' + wave + ' 浪清空啦！</div><div class="bubble-result-sub">戳破了 ' + view.popped + ' 个泡泡 · 下一浪会飘得更快</div><div class="success-actions"><button type="button" class="btn primary" data-act="bubble-next">迎接下一浪</button><button type="button" class="btn soft" data-act="nav-home">回首页</button></div></div>';
+    } else if (view.phase === 'done') {
+      result = '<div class="game-result success-panel compact bubble-result" role="status"><div class="success-flash">' + esc(D.LINES.gameBubbleDone) + '</div><div class="bubble-result-sub">三波浪花都追上了，真轻松！</div><div class="success-actions"><button type="button" class="btn primary" data-act="bubble-again">再玩一池</button><button type="button" class="btn soft" data-act="nav-home">回首页</button></div></div>';
+    }
+    const resting = view.phase === 'clear' || view.phase === 'done';
+    return '<div class="screen game-screen bubble-screen">'
+      + topbar('戳泡泡', 'nav-home')
+      + '<main class="screen-body game-body bubble-body' + (resting ? ' is-finished' : '') + '">'
+      + promptCard(D.LINES.gameBubbleIntro)
+      + '<div class="game-meter bubble-meter" role="status" aria-live="polite"><span class="wave-dots" aria-label="第 ' + wave + ' 浪，共 ' + BUBBLE_WAVES.length + ' 浪">' + dots + '</span><span id="bubble-count">第 ' + wave + '/' + BUBBLE_WAVES.length + ' 浪 · 已戳破 <b>' + Math.min(view.popped, spec.need) + '</b> / ' + spec.need + '</span><span id="bubble-combo" class="combo-tag' + (view.combo >= 2 ? ' is-hot' : '') + '">' + comboText + '</span></div>'
+      + result
+      + (resting ? '' : '<div class="bubble-pond">' + bubbles
+        + '<div class="bubble-ripple" aria-hidden="true"></div><span class="bubble-bottom-glow" aria-hidden="true"></span></div>')
+      + '</main></div>';
+  }
+  function updateBubbleHud() {
+    const spec = bubbleSpec();
+    const count = document.getElementById('bubble-count');
+    if (count) count.innerHTML = '第 ' + view.wave + '/' + BUBBLE_WAVES.length + ' 浪 · 已戳破 <b>' + Math.min(view.popped, spec.need) + '</b> / ' + spec.need;
+    const combo = document.getElementById('bubble-combo');
+    if (combo) {
+      combo.textContent = view.combo >= 2 ? '连破 ×' + view.combo : '金泡泡会连破';
+      combo.classList.toggle('is-hot', view.combo >= 2);
+    }
+  }
+  function bubbleMarkPopped(b, now) {
+    if (b.state !== 'active') return false;
+    b.state = 'popped';
+    view.popped++;
+    view.combo = (view.lastPopAt && now - view.lastPopAt <= BUBBLE_COMBO_MS) ? view.combo + 1 : 1;
+    view.lastPopAt = now;
+    const el = app.querySelector('.bubble[data-idx="' + b.id + '"]');
+    if (el) {
+      el.classList.add('is-popped');
+      if (b.gold) el.classList.add('is-gold-pop');
+      el.setAttribute('aria-pressed', 'true');
+      el.setAttribute('tabindex', '-1');
+      el.setAttribute('aria-label', b.gold ? '金泡泡，已经戳破' : '泡泡，已经戳破');
+    }
+    return true;
+  }
+  function popBubble(el) {
+    if (view.name !== 'game-bubble' || view.phase !== 'playing') return;
+    const id = Number(el.getAttribute('data-idx'));
+    const b = view.bubbles.filter(function (x) { return x.id === id && x.state === 'active'; })[0];
+    if (!b) return;
+    const now = Date.now();
+    bubbleMarkPopped(b, now);
+    SFX.pop(view.combo);
+    if (b.gold) {
+      view.goldPopped = (view.goldPopped || 0) + 1;
+      SFX.sparkle();
+      view.bubbles.forEach(function (other) {
+        if (other.state === 'active') bubbleMarkPopped(other, now);
+      });
+    }
+    updateBubbleHud();
+    if (view.popped >= bubbleSpec().need) finishBubbleWave();
+    else scheduleBubbleRefill();
+  }
+  function scheduleBubbleRefill() {
+    if (view.phase !== 'playing' || view.refillPending) return;
+    view.refillPending = true;
+    gameLater(function () {
+      view.refillPending = false;
+      if (view.name !== 'game-bubble' || view.phase !== 'playing') return;
+      view.bubbles = view.bubbles.filter(function (b) { return b.state === 'active'; });
+      fillBubblePool();
+      render();
+    }, 300);
+  }
+  function bubbleTick() {
+    if (view.name !== 'game-bubble' || view.phase !== 'playing') return;
+    const now = Date.now();
+    let escaped = false;
+    view.bubbles.forEach(function (b) {
+      if (b.state !== 'active') return;
+      const p = bubbleProgress(b, now);
+      const el = app.querySelector('.bubble[data-idx="' + b.id + '"]');
+      if (p >= 1) {
+        b.state = 'escaped';
+        escaped = true;
+        if (el) {
+          el.classList.add('is-escaped');
+          el.setAttribute('tabindex', '-1');
+          el.setAttribute('aria-label', '泡泡飘走了');
+        }
+      } else if (el) {
+        const pos = bubbleXY(b, p);
+        el.style.left = pos.x.toFixed(2) + '%';
+        el.style.top = pos.y.toFixed(2) + '%';
+      }
+    });
+    if (escaped) {
+      view.combo = 0;
+      view.lastPopAt = 0;
+      view.escaped = (view.escaped || 0) + 1;
+      updateBubbleHud();
+      SFX.soft();
+      scheduleBubbleRefill();
+    }
+  }
+  function finishBubbleWave() {
+    view.phase = 'resolving';
+    if (gameTicker) { clearInterval(gameTicker); gameTicker = 0; }
+    const final = view.wave >= BUBBLE_WAVES.length;
+    gameLater(function () {
+      if (view.name !== 'game-bubble' || view.phase !== 'resolving') return;
+      if (final) {
+        view.phase = 'done';
+        view.done = true;
+        focusSelOnce = '.game-result .btn.primary';
+        render();
+        SFX.good();
+        Speech.say(D.LINES.gameBubbleDone);
+      } else {
+        view.phase = 'clear';
+        focusSelOnce = '.game-result .btn.primary';
+        render();
+        SFX.lamp();
+      }
+    }, 420);
+  }
+  function beginBubbleWave(wave) {
+    view.wave = wave;
+    view.phase = 'playing';
+    view.bubbles = [];
+    view.seq = 0;
+    view.popped = 0;
+    view.escaped = 0;
+    view.goldPopped = 0;
+    view.combo = 0;
+    view.lastPopAt = 0;
+    view.refillPending = false;
+    view.done = false;
+    fillBubblePool();
+    startGameTicker(bubbleTick, 70);
+    render();
+  }
   function startBubble(round) {
-    show({ name: 'game-bubble', round: round || 1, popped: {}, done: false });
+    show({ name: 'game-bubble', round: round || 1, wave: 1, phase: 'playing', bubbles: [], seq: 0, popped: 0, escaped: 0, goldPopped: 0, combo: 0, lastPopAt: 0, refillPending: false, done: false });
+    beginBubbleWave(1);
     Speech.say(D.LINES.gameBubbleIntro);
   }
 
-  /* ----- 小游戏 2：翻翻配对 ----- */
-  const MEMORY_KINDS = [
-    { id: 'apple', icon: '🍎', name: '苹果' },
-    { id: 'banana', icon: '🍌', name: '香蕉' },
-    { id: 'grape', icon: '🍇', name: '葡萄' },
-    { id: 'strawberry', icon: '🍓', name: '草莓' }
+  /* ----- 小游戏 2：翻翻配对 -----
+   * 三关递进：3 对 → 4 对 → 6 对。翻到的是装配厂的真实零件（齿轮、弹簧、螺丝……），
+   * 每配成一对就放进「零件筐」；连着配对成功会亮起连对标记，翻错只轻轻扣回。 */
+  const MEMORY_STAGES = [
+    { pairs: 3, cols: 3, name: '三对热身' },
+    { pairs: 4, cols: 4, name: '四对加速' },
+    { pairs: 6, cols: 4, name: '六对满筐' }
+  ];
+  const MEMORY_PARTS = [
+    { id: 'gear', name: '齿轮', icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 12a20 20 0 1 0 0 40 20 20 0 0 0 0-40Zm0 12a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0-2 4-8h8l-2 9 7 4 8-3 4 8-8 5v8l8 5-4 8-8-3-7 4 2 9h-8l-4-8-4 8h-8l2-9-7-4-8 3-4-8 8-5v-8l-8-5 4-8 8 3 7-4-2-9h8l4 8Z" fill="#e39a3b" stroke="#a45f1d" stroke-width="2.4" stroke-linejoin="round"/><circle cx="32" cy="32" r="7" fill="#fff4db" stroke="#a45f1d" stroke-width="2"/></svg>' },
+    { id: 'spring', name: '弹簧', icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 10h28M15 18h34L15 26h34L15 34h34L15 42h34L15 50h34M18 56h28" fill="none" stroke="#328a8a" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+    { id: 'nut', name: '螺母', icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 19v26L32 58 10 45V19Z" fill="#8a9db0" stroke="#4b6379" stroke-width="2.8" stroke-linejoin="round"/><circle cx="32" cy="32" r="13" fill="#fff9ec" stroke="#4b6379" stroke-width="2.8"/><circle cx="32" cy="32" r="8" fill="none" stroke="#c5d2dd" stroke-width="2"/></svg>' },
+    { id: 'bolt', name: '螺丝', icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 9h24v11H20z" fill="#7fb5d6" stroke="#3f6a86" stroke-width="2.6" stroke-linejoin="round"/><path d="M25 20h14l4 7H21z" fill="#9cc9e2" stroke="#3f6a86" stroke-width="2.6" stroke-linejoin="round"/><path d="M26 27h12v28H26z" fill="#7fb5d6" stroke="#3f6a86" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34h18M23 41h18M25 48h14M28 14h8" fill="none" stroke="#2f5670" stroke-width="2.8" stroke-linecap="round"/></svg>' },
+    { id: 'wheel', name: '轮子', icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="25" fill="#3f4c58"/><circle cx="32" cy="32" r="17" fill="#a9bccb"/><path d="M32 17v11M32 36v11M17 32h11M36 32h11M21 21l8 8M35 35l8 8M43 21l-8 8M29 35l-8 8" fill="none" stroke="#63798b" stroke-width="4.2" stroke-linecap="round"/><circle cx="32" cy="32" r="6" fill="#ffd36e" stroke="#99611b" stroke-width="2.2"/></svg>' },
+    { id: 'cell', name: '电池', icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="25" y="6" width="14" height="9" rx="3" fill="#557a60"/><rect x="15" y="13" width="34" height="44" rx="8" fill="#7fbf72" stroke="#39764c" stroke-width="2.8"/><path d="M34 20 24 36h8l-2 12 11-17h-8z" fill="#fff4b0" stroke="#c89b2e" stroke-width="1.8" stroke-linejoin="round"/></svg>' }
   ];
   const MEMORY_BY_ID = {};
-  MEMORY_KINDS.forEach(function (k) { MEMORY_BY_ID[k.id] = k; });
-  function memoryDeck(round) {
+  MEMORY_PARTS.forEach(function (k) { MEMORY_BY_ID[k.id] = k; });
+  function memorySpec(stage) {
+    return MEMORY_STAGES[Math.min(MEMORY_STAGES.length - 1, Math.max(0, (stage || 1) - 1))];
+  }
+  function memoryPartsFor(round, stage) {
+    const n = memorySpec(stage).pairs;
+    const off = ((Math.max(1, round || 1) - 1) * 2) % MEMORY_PARTS.length;
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(MEMORY_PARTS[(off + i) % MEMORY_PARTS.length]);
+    return out;
+  }
+  function memoryDeck(round, stage) {
     const bag = [];
-    MEMORY_KINDS.forEach(function (k) { bag.push(k.id); bag.push(k.id); });
-    const order = shuffleOrder(bag.length, D.mulberry32(D.hashStr('memory-deck:' + round)));
+    memoryPartsFor(round, stage).forEach(function (k) { bag.push(k.id); bag.push(k.id); });
+    const order = shuffleOrder(bag.length, D.mulberry32(D.hashStr('memory-v2:' + round + ':' + stage)));
     return order.map(function (i) { return bag[i]; });
   }
+  function memoryTokenHtml(k) {
+    return '<span class="memory-token token-' + k.id + '">' + k.icon + '<small>' + esc(k.name) + '</small></span>';
+  }
   function renderMemory() {
-    const open = view.open || [], matched = view.matched || [];
-    let cards = '';
-    (view.deck || []).forEach(function (kindId, i) {
-      const k = MEMORY_BY_ID[kindId];
-      if (!k) return;
-      const isOpen = open.indexOf(i) >= 0, isMatched = matched.indexOf(i) >= 0;
-      const face = isOpen || isMatched;
-      const label = isMatched ? k.name + '，已经配对' : isOpen ? k.name + '，翻开了' : '第 ' + (i + 1) + ' 张卡片，背面朝上';
-      cards += '<button class="memory-card' + (face ? ' is-open' : '') + (isMatched ? ' is-matched' : '') + '" data-act="memory-flip" data-idx="' + i + '"' + (isMatched ? ' tabindex="-1"' : '') + ' aria-label="' + label + '" aria-pressed="' + (face ? 'true' : 'false') + '"><span class="memory-card-in" aria-hidden="true"><span class="memory-face memory-front">?</span><span class="memory-face memory-back">' + k.icon + '</span></span></button>';
-    });
-    return '<div class="screen game-screen memory-screen">'
+    const stage = view.stage || 1;
+    const spec = memorySpec(stage);
+    const round = view.round || 1;
+    const open = view.open || [], matched = view.matched || [], bin = view.bin || [];
+    const found = bin.length;
+    let body = '';
+    if (view.phase === 'clear' || view.phase === 'done') {
+      const final = view.phase === 'done';
+      const head = final ? esc(D.LINES.gameMemoryDone) : '第 ' + stage + ' 关，' + spec.pairs + ' 对零件全配齐！';
+      const sub = final ? '三关全部通过，六个零件都进了零件筐。' : '零件筐满了！下一关的卡片会更多。';
+      const primary = final
+        ? '<button type="button" class="btn primary" data-act="memory-again">再洗一次牌</button>'
+        : '<button type="button" class="btn primary" data-act="memory-next">下一关</button>';
+      body = '<div class="game-result success-panel compact memory-result" role="status"><div class="success-flash">' + head + '</div><div class="memory-reward" aria-label="配齐的零件">' + bin.map(function (id) { return memoryTokenHtml(MEMORY_BY_ID[id]); }).join('') + '</div><div class="memory-result-sub">' + sub + ' 最多连对 ' + (view.bestStreak || 0) + ' 次。</div><div class="success-actions">' + primary + '<button type="button" class="btn soft" data-act="nav-home">回首页</button></div></div>';
+    } else {
+      let cards = '';
+      (view.deck || []).forEach(function (kindId, i) {
+        const k = MEMORY_BY_ID[kindId];
+        if (!k) return;
+        const isOpen = open.indexOf(i) >= 0, isMatched = matched.indexOf(i) >= 0;
+        const face = isOpen || isMatched;
+        const label = isMatched ? k.name + '，已经配对' : isOpen ? k.name + '，翻开了' : '第 ' + (i + 1) + ' 张卡片，背面朝上';
+        cards += '<button type="button" class="memory-card memory-' + k.id + (face ? ' is-open' : '') + (isMatched ? ' is-matched' : '') + '" data-act="memory-flip" data-idx="' + i + '"' + (isMatched ? ' tabindex="-1"' : '') + ' aria-label="' + label + '" aria-pressed="' + (face ? 'true' : 'false') + '"><span class="memory-card-in" aria-hidden="true"><span class="memory-face memory-front"><span class="memory-front-mark">?</span></span><span class="memory-face memory-back"><span class="memory-back-tile">' + k.icon + '</span><span class="memory-back-name">' + esc(k.name) + '</span></span></span></button>';
+      });
+      let slots = '';
+      for (let i = 0; i < spec.pairs - found; i++) slots += '<span class="memory-slot" aria-hidden="true"></span>';
+      const tray = '<div class="memory-tray" aria-label="零件筐，已放进 ' + found + ' 个零件，共 ' + spec.pairs + ' 个"><span class="memory-tray-tag">零件筐</span><div class="memory-tray-items">' + bin.map(function (id) { return memoryTokenHtml(MEMORY_BY_ID[id]); }).join('') + slots + '</div></div>';
+      body = tray + '<div class="memory-grid memory-cols-' + spec.cols + ' memory-grid-' + (view.deck || []).length + '" role="group" aria-label="翻牌区，' + spec.pairs + ' 对零件">' + cards + '</div>';
+    }
+    const streakText = view.streak >= 2 ? '连对 ×' + view.streak : (found ? '再记一记，接着找' : '翻两张，找一样的零件');
+    return '<div class="screen game-screen memory-screen memory-stage-' + stage + '">'
       + topbar('翻翻配对', 'nav-home')
-      + '<main class="screen-body game-body memory-body">'
+      + '<main class="screen-body game-body memory-body' + (view.phase === 'clear' || view.phase === 'done' ? ' is-finished' : '') + '">'
       + promptCard(D.LINES.gameMemoryIntro)
-      + '<div class="game-meter" role="status" aria-live="polite">已经找到 <b>' + Math.floor(matched.length / 2) + '</b> / ' + MEMORY_KINDS.length + ' 对</div>'
-      + '<div class="memory-grid" role="group" aria-label="翻牌区">' + cards + '</div>'
-      + (view.done
-        ? '<div class="game-result success-panel compact" role="status"><div class="success-flash">' + esc(D.LINES.gameMemoryDone) + '</div><div class="success-actions"><button class="btn primary" data-act="memory-again">再洗一次牌</button><button class="btn soft" data-act="nav-home">回首页</button></div></div>'
-        : '')
+      + '<div class="game-meter memory-meter" role="status" aria-live="polite"><span id="memory-count">第 ' + stage + '/' + MEMORY_STAGES.length + ' 关 · 已配成 <b>' + found + '</b> / ' + spec.pairs + ' 对</span><span id="memory-streak" class="combo-tag' + (view.streak >= 2 ? ' is-hot' : '') + '">' + streakText + '</span></div>'
+      + body
       + '</main></div>';
   }
+  function beginMemoryStage(stage) {
+    clearTimeout(gameTimer);
+    gameTimer = 0;
+    view.stage = stage;
+    view.phase = 'playing';
+    view.done = false;
+    view.deck = memoryDeck(view.round || 1, stage);
+    view.open = [];
+    view.matched = [];
+    view.bin = [];
+    view.lock = false;
+    view.streak = 0;
+    render();
+  }
   function startMemory(round) {
-    show({ name: 'game-memory', round: round || 1, deck: memoryDeck(round || 1), open: [], matched: [], lock: false, done: false });
+    show({ name: 'game-memory', round: round || 1, stage: 1, phase: 'playing', deck: [], open: [], matched: [], bin: [], lock: false, done: false, streak: 0, bestStreak: 0 });
+    beginMemoryStage(1);
     Speech.say(D.LINES.gameMemoryIntro);
   }
   function flipMemory(idx) {
-    if (view.name !== 'game-memory' || view.lock || view.done) return;
+    if (view.name !== 'game-memory' || view.phase !== 'playing' || view.lock) return;
     if (!Number.isInteger(idx) || idx < 0 || idx >= view.deck.length || view.matched.indexOf(idx) >= 0 || view.open.indexOf(idx) >= 0) return;
     view.open.push(idx);
     if (view.open.length === 1) { render(); SFX.tap(); return; }
     const a = view.open[0], b = view.open[1];
     if (view.deck[a] === view.deck[b]) {
       view.matched.push(a, b);
+      view.bin.push(view.deck[a]);
       view.open = [];
+      view.streak++;
+      view.bestStreak = Math.max(view.bestStreak || 0, view.streak);
+      SFX.good();
+      Speech.say(D.LINES.pairOneDone);
       if (view.matched.length >= view.deck.length) {
-        view.done = true;
+        const final = view.stage >= MEMORY_STAGES.length;
+        view.phase = final ? 'done' : 'clear';
+        view.done = final;
+        view.lock = false;
         focusSelOnce = '.game-result .btn.primary';
         render();
-        SFX.good();
-        Speech.say(D.LINES.gameMemoryDone);
+        if (final) { SFX.good(); Speech.say(D.LINES.gameMemoryDone); } else SFX.lamp();
       } else {
         render();
-        SFX.good();
-        Speech.say(D.LINES.pairOneDone);
       }
     } else {
       view.lock = true;
+      view.streak = 0;
+      view.misses = (view.misses || 0) + 1;
       render();
       SFX.soft();
       clearTimeout(gameTimer);
@@ -1500,61 +1739,243 @@
         view.open = [];
         view.lock = false;
         render();
-      }, 950);
+      }, 1050);
     }
   }
 
-  /* ----- 小游戏 3：叠高高 ----- */
-  const STACK_GOAL = 8;
-  const STACK_KINDS = [
-    { id: 'sun', name: '太阳' },
-    { id: 'leaf', name: '树叶' },
-    { id: 'lake', name: '湖水' },
-    { id: 'flower', name: '小花' }
+  /* ----- 小游戏 3：叠高高 -----
+   * 吊车带着下一块木料左右摆动，看准塔顶按「松爪」把它放下。
+   * 每块有真实宽度：搭得住要看接触面够不够，还要看上面所有积木的重心
+   * 有没有落在接触面里。没搭上只滑掉这一块；重心出界，整座小塔会晃倒重来。 */
+  const STACK_STAGES = [
+    { goal: 4, speed: 0.00125 },
+    { goal: 5, speed: 0.00145 },
+    { goal: 6, speed: 0.00165 }
   ];
+  const STACK_PIECES = [
+    { color: 'sun', name: '长梁', w: 36, h: 22 },
+    { color: 'leaf', name: '方木', w: 30, h: 22 },
+    { color: 'lake', name: '窄板', w: 26, h: 22 },
+    { color: 'flower', name: '花砖', w: 24, h: 22 },
+    { color: 'sun', name: '横梁', w: 26, h: 22 },
+    { color: 'leaf', name: '顶板', w: 20, h: 22 }
+  ];
+  const STACK_BASE = { x: 50, w: 44 };
+  const STACK_FLOOR = 26;
+  const STACK_ARM = 34;
+  const STACK_FALL_MS = 460;
+  function stackStageSpec() {
+    return STACK_STAGES[Math.min(STACK_STAGES.length - 1, Math.max(0, (view.stage || 1) - 1))];
+  }
+  function stackCraneX() {
+    return 50 + STACK_ARM * Math.sin(view.angle || 0);
+  }
+  function stackRoundSpeed() {
+    return Math.min(1.25, 1 + Math.max(0, (view.round || 1) - 1) * 0.08);
+  }
+  /* 一维叠块稳定性：
+   * 1）新块与下面一块必须有足够接触宽度；
+   * 2）对每一层接缝，上方所有积木的合重心必须投影在接触面内，否则绕边翻倒。
+   * 更宽的梁更重（重量按宽度计），所以宽底梁能压住上面的小偏移。 */
+  function stackStability(blocks) {
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i], below = i ? blocks[i - 1] : STACK_BASE;
+      const left = Math.max(b.x - b.w / 2, below.x - below.w / 2);
+      const right = Math.min(b.x + b.w / 2, below.x + below.w / 2);
+      const overlap = right - left;
+      if (overlap < Math.min(b.w, below.w) * 0.3) return { stable: false, index: i, reason: 'contact' };
+      let mass = 0, moment = 0;
+      for (let j = i; j < blocks.length; j++) { mass += blocks[j].w; moment += blocks[j].w * blocks[j].x; }
+      const com = moment / mass;
+      if (com < left - 0.01 || com > right + 0.01) return { stable: false, index: i, reason: 'balance', com: com };
+    }
+    return { stable: true };
+  }
+  function stackCom(blocks) {
+    let mass = 0, moment = 0;
+    blocks.forEach(function (b) { mass += b.w; moment += b.w * b.x; });
+    return mass ? moment / mass : 50;
+  }
+  function stackTick() {
+    if (view.name !== 'game-stack' || view.phase !== 'playing') return;
+    const now = Date.now();
+    let dt = now - (view.lastTickAt || now);
+    if (!(dt > 0)) dt = 0;
+    if (dt > 120) dt = 120;
+    view.lastTickAt = now;
+    const speed = stackStageSpec().speed * stackRoundSpeed() * (1 + 0.035 * (view.blocks || []).length);
+    view.angle = (view.angle || 0) + dt * speed;
+    view.craneX = stackCraneX();
+    const stage = app.querySelector('.stack-stage');
+    if (stage) stage.style.setProperty('--crane-x', view.craneX.toFixed(2) + '%');
+  }
   function renderStack() {
-    const stack = view.stack || [];
-    let blocks = '';
-    stack.forEach(function (k, i) {
-      const kind = STACK_KINDS[k] || STACK_KINDS[0];
-      const tilt = ((((i * 7 + (view.round || 1) * 3) % 5) - 2) * 0.42).toFixed(2);
-      blocks += '<span class="stack-block stack-' + kind.id + (i === stack.length - 1 ? ' is-new' : '') + '" style="--tilt:' + tilt + 'deg" aria-hidden="true"></span>';
+    const spec = stackStageSpec();
+    const stageNo = view.stage || 1;
+    const blocks = view.blocks || [];
+    const phase = view.phase || 'playing';
+    let bottom = STACK_FLOOR;
+    let tower = '';
+    blocks.forEach(function (b, i) {
+      const prevX = i ? blocks[i - 1].x : 50;
+      const tilt = Math.max(-2.6, Math.min(2.6, (b.x - prevX) * 0.16));
+      const tumbling = phase === 'collapse';
+      const dir = b.x >= 50 ? 1 : -1;
+      tower += '<span class="stack-block stack-' + b.color + (i === blocks.length - 1 && !tumbling ? ' is-new' : '') + (tumbling ? ' is-tumbling' : '') + '" style="left:' + b.x.toFixed(2) + '%;bottom:' + bottom + 'px;width:' + b.w + '%;height:' + b.h + 'px;--tilt:' + tilt.toFixed(2) + 'deg;--tumble-x:' + (dir * (26 + i * 15)) + 'px;--tumble-r:' + (dir * (34 + i * 17)) + 'deg;--tumble-delay:' + (i * 28) + 'ms" aria-hidden="true"></span>';
+      bottom += b.h;
     });
-    const picks = STACK_KINDS.map(function (k, i) {
-      return '<button class="stack-pick stack-' + k.id + '" data-act="stack-place" data-idx="' + i + '" aria-label="放一块' + k.name + '积木"><span class="stack-pick-face" aria-hidden="true"></span><span class="stack-pick-name">' + k.name + '</span></button>';
-    }).join('');
-    const left = Math.max(0, STACK_GOAL - stack.length);
-    const meter = stack.length === 0
-      ? '点一块喜欢的积木，把它叠上去'
-      : (view.done ? '叠满 ' + STACK_GOAL + ' 块啦！' : '已经叠了 <b>' + stack.length + '</b> 块 · 再放 <b>' + left + '</b> 块');
+    const showCrane = phase === 'playing' || phase === 'dropping';
+    const held = phase === 'playing' ? STACK_PIECES[blocks.length % STACK_PIECES.length] : null;
+    const nextPiece = STACK_PIECES[blocks.length % STACK_PIECES.length];
+    const crane = showCrane
+      ? '<span class="stack-guide" aria-hidden="true"></span><span class="stack-crane" aria-hidden="true"><i class="stack-trolley"></i><i class="stack-rope"></i><i class="stack-claw"></i></span>'
+        + (held ? '<span class="stack-cargo-held stack-' + held.color + '" style="width:' + held.w + '%;height:' + held.h + 'px" aria-hidden="true"></span>' : '')
+      : '';
+    const fall = phase === 'dropping' && view.drop
+      ? '<span class="stack-block stack-fall stack-' + view.drop.piece.color + '" style="--drop-x:' + view.drop.x.toFixed(2) + '%;width:' + view.drop.piece.w + '%;height:' + view.drop.piece.h + 'px;--to-bottom:' + view.drop.bottom + 'px" aria-hidden="true"></span>'
+      : '';
+    const com = blocks.length && phase !== 'collapse' ? '<span class="stack-com" style="left:' + stackCom(blocks).toFixed(2) + '%;bottom:' + (bottom + 3) + 'px" aria-hidden="true"></span>' : '';
+    const canDrop = phase === 'playing';
+    let result = '';
+    if (phase === 'clear') {
+      result = '<div class="game-result success-panel compact stack-result" role="status"><div class="success-flash">第 ' + stageNo + ' 座封顶啦！</div><div class="stack-result-sub">稳稳叠了 ' + spec.goal + ' 块 · 下一座更高、吊车也会更快</div><div class="success-actions"><button type="button" class="btn primary" data-act="stack-next">搭下一座</button><button type="button" class="btn soft" data-act="nav-home">回首页</button></div></div>';
+    } else if (phase === 'done') {
+      result = '<div class="game-result success-panel compact stack-result" role="status"><div class="success-flash">' + esc(D.LINES.gameStackDone) + '</div><div class="stack-result-sub">三座小塔全部封顶，重心都稳稳落在底座里。</div><div class="success-actions"><button type="button" class="btn primary" data-act="stack-again">再叠一座</button><button type="button" class="btn soft" data-act="nav-home">回首页</button></div></div>';
+    }
+    let feedback = '红针移到塔顶上方时，点「松爪，放下！」或直接点工地。';
+    if (phase === 'dropping') feedback = '松爪啦，等它落稳……';
+    else if (phase === 'collapse') feedback = '哗啦——重心偏出底座，小塔晃倒啦！马上重新开工。';
+    else if (view.lastOutcome === 'miss') feedback = '这块没搭稳，自己滑下去了。下一次瞄准塔顶再松爪。';
+    else if (view.lastOutcome === 'collapse') feedback = '小塔刚刚重心偏出底座，晃倒啦，没关系。先放长梁打底，再稳稳往上搭。';
+    else if (view.lastOutcome === 'reset') feedback = '已经推倒重来。先放长梁打底，再慢慢往高处叠。';
+    else if (view.lastOutcome === 'landed') feedback = blocks.length ? '稳！红针再对准塔顶，下一块就能接上去。' : '';
+    const controls = phase === 'clear' || phase === 'done' ? '' : '<div class="stack-controls">'
+      + (phase === 'collapse' ? '' : '<div class="stack-next"><span class="stack-next-tag">' + (phase === 'dropping' ? '落下的这块' : '爪子里') + '</span><span class="stack-next-chip stack-' + nextPiece.color + '" aria-hidden="true"></span><b>' + nextPiece.name + '</b></div>')
+      + '<button type="button" class="btn primary stack-release" data-act="stack-drop"' + (canDrop ? '' : ' disabled') + '>' + (phase === 'dropping' ? '积木下落中…' : phase === 'collapse' ? '小塔晃倒啦' : '松爪，放下！') + '</button>'
+      + (canDrop && blocks.length ? '<button type="button" class="stack-reset" data-act="stack-reset">推倒重来</button>' : '')
+      + '<div class="stack-tip' + (view.lastOutcome === 'miss' || phase === 'collapse' ? ' is-warn' : '') + '" role="status">' + feedback + '</div>'
+      + '</div>';
     return '<div class="screen game-screen stack-screen">'
       + topbar('叠高高', 'nav-home')
       + '<main class="screen-body game-body stack-body">'
       + promptCard(D.LINES.gameStackIntro)
-      + '<div class="game-meter" role="status" aria-live="polite">' + meter + '</div>'
-      + '<div class="stack-stage' + (view.done ? ' is-done' : '') + '"><div class="stack-cloud" aria-hidden="true"></div>'
-      + '<div class="stack-tower">' + blocks + '</div>'
-      + '<div class="stack-ground" aria-hidden="true"></div></div>'
-      + (view.done
-        ? '<div class="game-result success-panel compact" role="status"><div class="success-flash">' + esc(D.LINES.gameStackDone) + '</div><div class="success-actions"><button class="btn primary" data-act="stack-again">再叠一座</button><button class="btn soft" data-act="nav-home">回首页</button></div></div>'
-        : '<div class="stack-controls"><div class="stack-picks">' + picks + '</div>' + (stack.length ? '<button class="stack-reset" data-act="stack-again">推倒重来</button>' : '') + '</div>')
+      + '<div class="game-meter stack-meter" role="status" aria-live="polite">第 ' + stageNo + '/' + STACK_STAGES.length + ' 座 · 已叠 <b>' + blocks.length + '</b> / ' + spec.goal + ' 层</div>'
+      + result
+      + '<button type="button" class="stack-stage' + (phase === 'done' ? ' is-done' : '') + (phase === 'collapse' ? ' is-collapsing' : '') + '" style="--crane-x:' + (view.craneX || 50).toFixed(2) + '%" data-act="stack-drop"' + (canDrop ? '' : ' disabled') + ' aria-label="' + (canDrop ? '叠高高工地：点一下松爪放下积木' : phase === 'dropping' ? '积木正在下落' : phase === 'collapse' ? '小塔正在晃倒' : '叠好的小塔') + '">'
+      + '<span class="stack-sky" aria-hidden="true"><i class="stack-cloud c1"></i><i class="stack-cloud c2"></i><i class="stack-sun-disc"></i></span>'
+      + '<span class="stack-rail" aria-hidden="true"></span><span class="stack-ground" aria-hidden="true"></span>'
+      + tower + com + '<span class="stack-base" aria-hidden="true"><i></i></span>' + crane + fall
+      + '</button>'
+      + controls
       + '</main></div>';
   }
+  function beginStackStage(stage) {
+    clearGameTimers();
+    view.stage = stage;
+    view.phase = 'playing';
+    view.done = false;
+    view.blocks = [];
+    view.angle = 0;
+    view.craneX = 50;
+    view.drop = null;
+    view.lastOutcome = '';
+    view.lastTickAt = Date.now();
+    startGameTicker(stackTick, 35);
+    render();
+  }
   function startStack(round) {
-    show({ name: 'game-stack', round: round || 1, stack: [], done: false });
+    show({ name: 'game-stack', round: round || 1, stage: 1, phase: 'playing', done: false, blocks: [], angle: 0, craneX: 50, drop: null, lastOutcome: '', collapses: 0, lastTickAt: Date.now() });
+    beginStackStage(1);
     Speech.say(D.LINES.gameStackIntro);
   }
-  function placeBlock(idx) {
-    if (view.name !== 'game-stack' || view.done) return;
-    if (!Number.isInteger(idx) || idx < 0 || idx >= STACK_KINDS.length) return;
-    view.stack.push(idx);
-    if (view.stack.length >= STACK_GOAL) {
-      view.done = true;
+  function dropStack() {
+    if (view.name !== 'game-stack' || view.phase !== 'playing') return;
+    stackTick();
+    const idx = view.blocks.length;
+    const piece = STACK_PIECES[idx % STACK_PIECES.length];
+    view.craneX = stackCraneX();
+    view.drop = { id: idx, piece: piece, x: view.craneX, bottom: STACK_FLOOR + view.blocks.reduce(function (sum, b) { return sum + b.h; }, 0) };
+    view.phase = 'dropping';
+    view.lastOutcome = '';
+    if (gameTicker) { clearInterval(gameTicker); gameTicker = 0; }
+    render();
+    SFX.tap();
+    gameLater(resolveStackDrop, STACK_FALL_MS + 20);
+  }
+  function resolveStackDrop() {
+    if (view.name !== 'game-stack' || view.phase !== 'dropping' || !view.drop) return;
+    const piece = view.drop.piece;
+    const candidate = { id: view.drop.id, color: piece.color, name: piece.name, w: piece.w, h: piece.h, x: view.drop.x };
+    const before = view.blocks;
+    const next = before.concat([candidate]);
+    const verdict = stackStability(next);
+    view.drop = null;
+    if (!verdict.stable) {
+      if (verdict.index >= before.length) {
+        /* 只有刚放下的新块没站住：它自己滑下去，已经叠好的塔不受牵连。 */
+        view.phase = 'playing';
+        view.lastOutcome = 'miss';
+        view.lastTickAt = Date.now();
+        if (!gameTicker) startGameTicker(stackTick, 35);
+        focusSelOnce = '.stack-release';
+        render();
+        SFX.soft();
+      } else {
+        /* 新块把上面整体的重心推到了下层接触面之外：从失稳的那一层翻倒。 */
+        view.blocks = next;
+        view.phase = 'collapse';
+        view.lastOutcome = 'collapse';
+        view.collapses = (view.collapses || 0) + 1;
+        render();
+        SFX.tumble();
+        gameLater(function () {
+          if (view.name !== 'game-stack' || view.phase !== 'collapse') return;
+          view.blocks = [];
+          view.angle = 0;
+          view.craneX = 50;
+          view.phase = 'playing';
+          view.lastOutcome = 'collapse';
+          view.lastTickAt = Date.now();
+          startGameTicker(stackTick, 35);
+          focusSelOnce = '.stack-release';
+          render();
+        }, 780);
+      }
+      return;
+    }
+    view.blocks = next;
+    view.lastOutcome = 'landed';
+    SFX.stack(next.length);
+    if (next.length >= stackStageSpec().goal) {
+      if (gameTicker) { clearInterval(gameTicker); gameTicker = 0; }
       focusSelOnce = '.game-result .btn.primary';
+      if (view.stage >= STACK_STAGES.length) {
+        view.phase = 'done';
+        view.done = true;
+        render();
+        SFX.good();
+        Speech.say(D.LINES.gameStackDone);
+      } else {
+        view.phase = 'clear';
+        view.done = false;
+        render();
+        SFX.lamp();
+      }
+    } else {
+      view.phase = 'playing';
+      view.lastTickAt = Date.now();
+      if (!gameTicker) startGameTicker(stackTick, 35);
       render();
-      SFX.merge();
-      Speech.say(D.LINES.gameStackDone);
-    } else { render(); SFX.tap(); }
+    }
+  }
+  function resetStack() {
+    if (view.name !== 'game-stack' || view.phase !== 'playing' || !view.blocks.length) return;
+    view.blocks = [];
+    view.angle = 0;
+    view.craneX = 50;
+    view.lastOutcome = 'reset';
+    view.lastTickAt = Date.now();
+    render();
   }
   function startGame(id) {
     if (id === 'bubble') startBubble(1);
@@ -1636,16 +2057,16 @@
       return pick('.workplay-body .success-actions .btn') || pick('.tb-title') || pick('.tb-btn.back');
     }
     if (view.name === 'game-bubble') {
-      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
-      return pick('.bubble:not(.is-popped)') || pick('.tb-btn.back');
+      if (view.phase === 'clear' || view.phase === 'done' || view.phase === 'resolving') return pick('.game-result .btn.primary') || pick('.tb-title');
+      return pick('.bubble:not(.is-popped):not(.is-escaped)') || pick('.tb-btn.back');
     }
     if (view.name === 'game-memory') {
-      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
+      if (view.phase === 'clear' || view.phase === 'done') return pick('.game-result .btn.primary') || pick('.game-result .btn');
       return pick('.memory-card:not(.is-matched)') || pick('.tb-btn.back');
     }
     if (view.name === 'game-stack') {
-      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
-      return pick('.stack-pick') || pick('.tb-btn.back');
+      if (view.phase === 'clear' || view.phase === 'done') return pick('.game-result .btn.primary') || pick('.game-result .btn');
+      return pick('.stack-release:not([disabled])') || pick('.stack-stage:not([disabled])') || pick('.tb-btn.back');
     }
     return pick('.tb-title') || pick('.tb-btn.back');
   }
@@ -1768,9 +2189,9 @@
         return wo.hands.finishSay.concat([D.LINES.opNext]);
       }
       case 'parent': return [D.LINES.voiceTest];
-      case 'game-bubble': return view.done ? [D.LINES.gameBubbleDone, D.LINES.gameIntro] : [D.LINES.gameBubbleIntro];
-      case 'game-memory': return view.done ? [D.LINES.gameMemoryDone, D.LINES.gameIntro] : [D.LINES.gameMemoryIntro];
-      case 'game-stack': return view.done ? [D.LINES.gameStackDone, D.LINES.gameIntro] : [D.LINES.gameStackIntro];
+      case 'game-bubble': return view.phase === 'done' ? [D.LINES.gameBubbleDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameBubbleIntro];
+      case 'game-memory': return view.phase === 'done' ? [D.LINES.gameMemoryDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameMemoryIntro];
+      case 'game-stack': return view.phase === 'done' ? [D.LINES.gameStackDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameStackIntro];
       default: return [];
     }
   }
@@ -1960,9 +2381,13 @@
         case 'start-game': startGame(el.getAttribute('data-game')); break;
         case 'bubble-pop': popBubble(el); break;
         case 'bubble-again': startBubble((view.round || 1) + 1); break;
+        case 'bubble-next': if (view.phase === 'clear') beginBubbleWave((view.wave || 1) + 1); break;
         case 'memory-flip': flipMemory(Number(el.getAttribute('data-idx'))); break;
         case 'memory-again': startMemory((view.round || 1) + 1); break;
-        case 'stack-place': placeBlock(Number(el.getAttribute('data-idx'))); break;
+        case 'memory-next': if (view.phase === 'clear') beginMemoryStage((view.stage || 1) + 1); break;
+        case 'stack-drop': dropStack(); break;
+        case 'stack-reset': resetStack(); break;
+        case 'stack-next': if (view.phase === 'clear') beginStackStage((view.stage || 1) + 1); break;
         case 'stack-again': startStack((view.round || 1) + 1); break;
         case 'go-bstep': {
           const stepId = el.getAttribute('data-step');

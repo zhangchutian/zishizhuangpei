@@ -1792,7 +1792,7 @@ test('键盘可用性：工单自绘按钮可用 Enter/空格，家长入口支�
   } finally { env.close(); }
 });
 
-test('视口与横屏：模板允许缩放，构建产物保留 B 线分筐和休息角小游戏的横屏布局', () => {
+test('视口与横屏：模板允许缩放，构建产物保留 B 线分筐和休息角小游戏的新横屏布局', () => {
   const tpl = fs.readFileSync(path.join(ROOT, 'src', 'template.html'), 'utf8');
   const vm = tpl.match(/<meta name="viewport" content="([^"]+)"/);
   assert.ok(vm, '模板应有 viewport');
@@ -1804,11 +1804,12 @@ test('视口与横屏：模板允许缩放，构建产物保留 B 线分筐和�
   assert.ok(/@media \(orientation: landscape\) and \(max-height: 480px\) and \(min-width: 560px\)/.test(html), '构建产物应包含矮屏横屏规则');
   assert.ok(/\.bplay-body \.b-visual\.t-split \.split-baskets \{[^}]*flex-direction:\s*row/.test(html), 'B3 分筐在横屏应左右排');
   assert.ok(/\.bplay-body \.count-scatter \{\s*height:\s*156px;/.test(html), '横屏数一数画板应压矮');
-  assert.ok(/\.game-screen \.screen-body\.game-body \{[^}]*display:\s*grid;/.test(html), '小游戏屏在矮屏横屏应改用两栏网格');
-  assert.ok(/\.bubble-body \{[^}]*"prompt prompt" "meter pond" "result pond"/.test(html), '戳泡泡横屏应把进度/结果与泡泡池分列');
-  assert.ok(/\.memory-body \{[^}]*"prompt prompt" "meter grid" "result grid"/.test(html) && /\.memory-body \.memory-card \{\s*aspect-ratio:\s*1 \/ 1\.05;/.test(html), '翻翻配对横屏应缩成两行且不挤走结果区');
-  assert.ok(/\.stack-body \{[^}]*"prompt prompt" "stage meter" "stage controls"/.test(html), '叠高高横屏应把积木台与积木选项分列');
-  assert.ok(/@media \(orientation: landscape\) and \(max-height: 340px\) and \(min-width: 560px\)[^{]*\{[^}]*\.bubble \{\s*--bsize:\s*44px;/.test(html), '特别矮的横屏应缩小泡泡，避免被池塘边裁切');
+  assert.ok(/\.game-screen \.screen-body\.game-body \{[^}]*display:\s*grid;/.test(html), '小游戏屏在矮屏横屏应改用网格');
+  assert.ok(/\.bubble-body \{ grid-template-columns: clamp\(168px, 24vw, 204px\) minmax\(0, 1fr\); grid-template-rows: auto auto minmax\(0, 1fr\); grid-template-areas: "prompt prompt" "meter pond" "result pond"; \}/.test(html), '戳泡泡横屏应把进度/结果与泡泡池分列');
+  assert.ok(/\.memory-body \{ grid-template-columns: clamp\(168px, 24vw, 204px\) minmax\(0, 1fr\); grid-template-rows: auto auto auto minmax\(0, 1fr\); \}/.test(html), '翻翻配对横屏应把进度、零件筐和牌区排成两栏');
+  assert.ok(/\.memory-screen\.memory-stage-3 \.memory-grid-12 \{ grid-template-columns: repeat\(6, minmax\(0, 1fr\)\); max-width: 540px; \}/.test(html), '六对关横屏应改六列两行，避免第三行出屏');
+  assert.ok(/\.stack-body \{ grid-template-columns: minmax\(0, 1fr\) clamp\(218px, 30vw, 258px\); grid-template-rows: auto auto auto minmax\(0, 1fr\); \}/.test(html), '叠高高横屏应把工地和松爪控件分列');
+  assert.ok(/@media \(orientation: landscape\) and \(max-height: 340px\) and \(min-width: 560px\)[^{]*\{[\s\S]*?\.memory-body \.memory-card \{\s*aspect-ratio: 1 \/ 1; \}/.test(html), '特别矮的横屏应把配对卡片压成方形');
 });
 
 test('休息角：三款小游戏从首页直接可进，退出回首页，不写存档也不亮灯', () => {
@@ -1818,6 +1819,7 @@ test('休息角：三款小游戏从首页直接可进，退出回首页，不�
     const before = JSON.stringify(env.state());
     assert.equal(app.querySelectorAll('.game-card').length, 3, '首页应有三张游戏卡片');
     assert.equal(app.querySelectorAll('.game-card').length, app.querySelectorAll('[data-act="start-game"]').length);
+    assert.ok(app.textContent.includes('连破更响') && app.textContent.includes('一关比一关多') && app.textContent.includes('歪了会晃倒'), '首页卡片应说明新玩法');
     for (const id of ['bubble', 'memory', 'stack']) {
       const card = env.one('start-game', { 'data-game': id });
       assert.equal(card.tagName, 'BUTTON', '游戏入口应是原生按钮');
@@ -1844,120 +1846,409 @@ test('休息角：三款小游戏从首页直接可进，退出回首页，不�
   } finally { env.close(); }
 });
 
-test('戳泡泡：点破 12 个泡泡逐个数，全部戳破有完成反馈，“再玩一池”重置', () => {
+test('戳泡泡：泡泡会往上飘、漏掉会补位，连破与金泡泡成串，三波浪花逐浪加快并可再玩一池', async () => {
   const env = boot();
-  const { doc, app } = env;
+  const { win, doc, app } = env;
+  let now = 200000;
+  win.Date.now = () => now;
   try {
     env.clickAct('start-game', { 'data-game': 'bubble' });
-    assert.equal(env.view().name, 'game-bubble');
-    let bubbles = env.acts('bubble-pop');
-    assert.equal(bubbles.length, 12, '一池应有 12 个泡泡');
-    assert.ok(bubbles.every((b) => b.tagName === 'BUTTON'), '泡泡应是原生按钮');
-    bubbles[0].click();
-    assert.equal(env.view().popped[0], true);
-    assert.ok(bubbles[0].classList.contains('is-popped'));
-    assert.equal(bubbles[0].getAttribute('aria-pressed'), 'true');
-    assert.equal(bubbles[0].getAttribute('tabindex'), '-1');
-    assert.equal(doc.getElementById('bubble-count').textContent, '1');
-    bubbles[0].click();
-    assert.equal(Object.keys(env.view().popped).length, 1, '已戳破的泡泡再点应无效果');
-    for (let i = 1; i < 12; i++) env.one('bubble-pop', { 'data-idx': String(i) }).click();
-    assert.equal(env.view().done, true, '12 个全部戳破后应完成');
-    assert.ok(app.querySelector('.game-result .success-flash'), '应显示完成反馈');
-    assert.equal(doc.activeElement, env.one('bubble-again'), '完成后焦点应到再玩按钮');
-    env.clickAct('bubble-again');
-    assert.equal(env.view().name, 'game-bubble');
-    assert.equal(env.view().round, 2);
-    assert.equal(env.view().done, false);
-    assert.deepEqual(Object.keys(env.view().popped), []);
-    assert.equal(env.acts('bubble-pop').length, 12);
+    let v = env.view();
+    assert.equal(v.name, 'game-bubble');
+    assert.equal(v.round, 1);
+    assert.equal(v.wave, 1);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.done, false);
+    assert.equal(v.bubbles.length, 3, '第一浪同时只飘 3 个泡泡');
+    assert.ok(v.bubbles.every((b) => b.duration >= 7000 && b.duration <= 9400), '第一浪应该慢慢飘');
+    assert.equal(env.acts('bubble-pop').length, 3);
+    assert.equal(app.querySelectorAll('.wave-dots i').length, 3, '应显示三波浪花的进度点');
+    assert.ok(app.querySelector('.wave-dots .is-now'), '当前是第一浪');
+    const first = v.bubbles[0];
+    const topBefore = parseFloat(env.one('bubble-pop', { 'data-idx': String(first.id) }).style.top);
+    now += 1000;
+    await sleep(130);
+    const movedTop = parseFloat(env.one('bubble-pop', { 'data-idx': String(first.id) }).style.top);
+    assert.ok(movedTop < topBefore - 1, '泡泡应随真实计时向上飘，而不是原地等点击');
+
+    env.one('bubble-pop', { 'data-idx': String(first.id) }).click();
+    assert.equal(env.view().popped, 1);
+    assert.equal(env.view().combo, 1);
+    assert.ok(env.one('bubble-pop', { 'data-idx': String(first.id) }).classList.contains('is-popped'));
+    const second = v.bubbles.find((b) => b.id !== first.id && b.state === 'active');
+    now += 180;
+    env.one('bubble-pop', { 'data-idx': String(second.id) }).click();
+    assert.equal(env.view().popped, 2);
+    assert.equal(env.view().combo, 2, '1.35 秒内接着戳破应算连破');
+    assert.ok(doc.getElementById('bubble-combo').textContent.includes('连破 ×2'));
+    assert.ok(doc.getElementById('bubble-combo').classList.contains('is-hot'));
+    env.one('bubble-pop', { 'data-idx': String(first.id) }).click();
+    assert.equal(env.view().popped, 2, '已经戳破的泡泡再点不应重复计数');
+
+    await sleep(350);
+    v = env.view();
+    assert.equal(v.bubbles.filter((b) => b.state === 'active').length, 3, '戳破后应补位到当前上限');
+    assert.ok(v.bubbles.some((b) => b.gold && b.state === 'active'), '补位后应出现带光圈的金泡泡');
+    assert.equal(app.querySelectorAll('.bubble.is-gold').length, 1);
+
+    const victim = v.bubbles.find((b) => b.state === 'active' && !b.gold);
+    victim.startAt = now - victim.duration - 1;
+    await sleep(150);
+    assert.equal(victim.state, 'escaped', '飘出池口的泡泡应算漏掉');
+    assert.equal(env.view().combo, 0, '漏掉一个会断掉连破');
+    assert.ok(doc.getElementById('bubble-combo').textContent.includes('金泡泡会连破'));
+    assert.equal(env.view().popped, 2, '漏掉不扣已经戳破的数量');
+    await sleep(350);
+    v = env.view();
+    assert.equal(v.bubbles.filter((b) => b.state === 'active').length, 3, '漏掉后会补一个新泡泡');
+
+    const gold = v.bubbles.find((b) => b.state === 'active' && b.gold);
+    assert.ok(gold);
+    env.one('bubble-pop', { 'data-idx': String(gold.id) }).click();
+    v = env.view();
+    assert.equal(v.goldPopped, 1);
+    assert.equal(v.popped, 5, '金泡泡应把当时池里的其余泡泡一起带着破');
+    assert.equal(v.bubbles.filter((b) => b.state === 'active').length, 0);
+    assert.ok(v.combo >= 2, '连破会接着累计');
+    assert.equal(v.phase, 'resolving');
+    await sleep(470);
+    v = env.view();
+    assert.equal(v.phase, 'clear');
+    assert.equal(v.done, false);
+    assert.ok(app.textContent.includes('第 1 浪清空啦'));
+    assert.equal(doc.activeElement, env.one('bubble-next'), '清完一浪焦点应到下一浪按钮');
+
+    env.one('bubble-next').click();
+    v = env.view();
+    assert.equal(v.wave, 2);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.popped, 0);
+    assert.equal(v.bubbles.length, 4, '第二浪同时飘 4 个泡泡');
+    assert.ok(v.bubbles.filter((b) => !b.gold).every((b) => b.duration <= 8001 && b.duration >= 6400), '第二浪普通泡泡会比第一浪快');
+    assert.ok(v.bubbles.filter((b) => b.gold).every((b) => b.duration <= 7201 && b.duration >= 5760), '金泡泡更快一些，但连破奖励更大');
+    assert.equal(v.combo, 0);
+    assert.equal(env.acts('bubble-pop').length, 4);
+
+    const clearCurrentWave = async () => {
+      let guard = 0;
+      while (env.view().phase === 'playing' && guard++ < 30) {
+        const active = env.view().bubbles.filter((b) => b.state === 'active');
+        if (!active.length) { await sleep(80); continue; }
+        env.one('bubble-pop', { 'data-idx': String(active[0].id) }).click();
+        if (env.view().phase === 'playing') await sleep(350);
+      }
+      assert.equal(env.view().phase, 'resolving');
+      await sleep(470);
+    };
+    await clearCurrentWave();
+    v = env.view();
+    assert.equal(v.wave, 2);
+    assert.equal(v.phase, 'clear');
+    assert.ok(app.textContent.includes('第 2 浪清空啦'));
+    assert.ok(v.popped >= 6);
+
+    env.one('bubble-next').click();
+    v = env.view();
+    assert.equal(v.wave, 3);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.bubbles.length, 4);
+    assert.ok(v.bubbles.filter((b) => !b.gold).every((b) => b.duration <= 7001 && b.duration >= 5400), '第三浪最快');
+    assert.ok(v.bubbles.filter((b) => b.gold).every((b) => b.duration <= 6301 && b.duration >= 4860), '第三浪的金泡泡也更快');
+    assert.ok(v.popped === 0 && doc.getElementById('bubble-count').textContent.includes('/ 7'), '第三浪要追 7 个泡泡');
+    await clearCurrentWave();
+    v = env.view();
+    assert.equal(v.phase, 'done');
+    assert.equal(v.done, true);
+    assert.ok(v.popped >= 7);
+    assert.ok(app.textContent.includes(env.D.LINES.gameBubbleDone));
+    assert.equal(doc.activeElement, env.one('bubble-again'));
+
+    env.one('bubble-again').click();
+    v = env.view();
+    assert.equal(v.round, 2);
+    assert.equal(v.wave, 1);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.done, false);
+    assert.equal(v.popped, 0);
+    assert.equal(v.bubbles.length, 3);
+    assert.equal(env.acts('bubble-pop').length, 3);
     env.clickAct('nav-home');
     assert.deepEqual(env.errors, []);
-  } finally { env.close(); }
+  } finally { win.close(); }
 });
 
-test('翻翻配对：错配两张后自动翻回，8 张全部配对成功后完成并可再洗一次', async () => {
+test('翻翻配对：错配自动翻回，零件逐关 3→4→6 对、连对与零件筐即时奖励，三关通关后再洗牌', async () => {
   const env = boot();
-  const { doc, app } = env;
+  const { win, doc, app } = env;
   try {
     env.clickAct('start-game', { 'data-game': 'memory' });
-    const deck = env.view().deck.slice();
-    assert.equal(deck.length, 8);
-    const byKind = {};
-    deck.forEach((kind, idx) => { (byKind[kind] = byKind[kind] || []).push(idx); });
-    const kinds = Object.keys(byKind);
-    assert.equal(kinds.length, 4);
-    assert.ok(kinds.every((k) => byKind[k].length === 2), '每种图案应各有两张');
-    const cards = env.acts('memory-flip');
-    assert.equal(cards.length, 8);
-    assert.ok(cards.every((b) => b.tagName === 'BUTTON'));
+    let v = env.view();
+    assert.equal(v.name, 'game-memory');
+    assert.equal(v.round, 1);
+    assert.equal(v.stage, 1);
+    assert.equal(v.phase, 'playing');
+    let pairs = Object.values(v.deck.reduce((by, k, i) => { (by[k] = by[k] || []).push(i); return by; }, {}));
+    assert.equal(v.deck.length, 6, '第一关是 3 对 6 张');
+    assert.equal(pairs.length, 3);
+    assert.ok(pairs.every((p) => p.length === 2), '每种零件应各有两张');
+    assert.equal(env.acts('memory-flip').length, 6);
+    assert.equal(app.querySelectorAll('.memory-back-tile svg').length, 6, '牌面应是画出来的装配零件，不是表情符号');
+    assert.ok(!/🍎|🍌|🍇|🍓/.test(app.innerHTML), '旧的水果表情应全部移除');
+    assert.equal(app.querySelectorAll('.memory-token').length, 0, '开局零件筐是空的');
+    assert.equal(app.querySelectorAll('.memory-slot').length, 3);
+    assert.ok(app.querySelector('.memory-screen').classList.contains('memory-stage-1'));
 
-    // 先翻两张不同的：两张都高亮，短暂锁定，自动翻回后还能继续翻
-    const a = byKind[kinds[0]][0], b = byKind[kinds[1]][0], c = byKind[kinds[2]][0];
-    env.one('memory-flip', { 'data-idx': String(a) }).click();
-    assert.deepEqual(Array.from(env.view().open), [a]);
-    env.one('memory-flip', { 'data-idx': String(b) }).click();
-    assert.equal(env.view().lock, true, '错配应短暂锁定');
-    assert.deepEqual(Array.from(env.view().open), [a, b]);
-    assert.equal(env.acts('memory-flip').filter((x) => x.classList.contains('is-open')).length, 2);
-    env.one('memory-flip', { 'data-idx': String(c) }).click();
-    assert.deepEqual(Array.from(env.view().open), [a, b], '锁定期间点其它牌不应改变翻开状态');
-    await sleep(1050);
-    assert.equal(env.view().lock, false);
-    assert.deepEqual(Array.from(env.view().open), []);
+    const flip = (idx) => env.one('memory-flip', { 'data-idx': String(idx) }).click();
+    const matchPair = (pair) => { flip(pair[0]); flip(pair[1]); };
+    // 先翻两张不同的：都亮起、短暂锁定，到时间自己翻回并断掉连对
+    const a = pairs[0][0], b = pairs[1][0], c = pairs[2][0];
+    flip(a);
+    assert.deepEqual(Array.from(v.open), [a]);
+    flip(b);
+    assert.equal(v.lock, true);
+    assert.deepEqual(Array.from(v.open), [a, b]);
+    assert.equal(v.streak, 0);
+    assert.equal(v.misses, 1);
+    assert.equal(app.querySelectorAll('.memory-card.is-open').length, 2);
+    flip(c);
+    assert.deepEqual(Array.from(v.open), [a, b], '锁定期间点其它牌不应改变翻开状态');
+    await sleep(1100);
+    assert.equal(v.lock, false);
+    assert.deepEqual(Array.from(v.open), []);
     assert.equal(app.querySelectorAll('.memory-card.is-open').length, 0, '错配的两张应自动翻回');
+    assert.equal(app.querySelectorAll('.memory-token').length, 0);
 
-    // 逐对配：每配成一对即时亮起，最后一张配完成功
-    for (let k = 0; k < kinds.length; k++) {
-      const pair = byKind[kinds[k]];
-      env.one('memory-flip', { 'data-idx': String(pair[0]) }).click();
-      env.one('memory-flip', { 'data-idx': String(pair[1]) }).click();
-      const matched = Array.from(env.view().matched).sort((x, y) => x - y);
-      assert.equal(matched.length, (k + 1) * 2);
-      const matchedCards = env.acts('memory-flip').filter((x) => x.classList.contains('is-matched'));
-      assert.equal(matchedCards.length, (k + 1) * 2);
-      assert.ok(matchedCards.every((x) => x.getAttribute('tabindex') === '-1'), '已配对的牌不应再被 Tab 到');
-    }
-    assert.equal(env.view().done, true);
-    assert.ok(app.textContent.includes('全都配成对啦'), '应显示配对完成反馈');
-    assert.equal(doc.activeElement, env.one('memory-again'), '完成后焦点应到再玩按钮');
-    env.clickAct('memory-again');
-    assert.equal(env.view().round, 2);
-    assert.equal(env.view().done, false);
-    assert.deepEqual(Array.from(env.view().matched), []);
+    // 第一对：进零件筐、连对 1
+    matchPair(pairs[0]);
+    assert.deepEqual(Array.from(v.matched).sort((x, y) => x - y), pairs[0].slice().sort((x, y) => x - y));
+    assert.equal(v.bin.length, 1);
+    assert.equal(v.streak, 1);
+    assert.equal(app.querySelectorAll('.memory-token').length, 1);
+    assert.equal(app.querySelectorAll('.memory-slot').length, 2);
+    const matchedCards = env.acts('memory-flip').filter((x) => x.classList.contains('is-matched'));
+    assert.equal(matchedCards.length, 2);
+    assert.ok(matchedCards.every((x) => x.getAttribute('tabindex') === '-1'), '已配对的牌不应再被 Tab 到');
+    assert.ok(app.querySelector('.memory-token svg'), '零件筐里的奖励应显示对应零件');
+    // 第二对紧接着配成：连对 ×2
+    matchPair(pairs[1]);
+    assert.equal(v.bin.length, 2);
+    assert.equal(v.streak, 2);
+    assert.equal(v.bestStreak, 2);
+    assert.ok(doc.getElementById('memory-streak').textContent.includes('连对 ×2'));
+    assert.ok(doc.getElementById('memory-streak').classList.contains('is-hot'));
+    assert.equal(app.querySelectorAll('.memory-token').length, 2);
+    assert.equal(app.querySelectorAll('.memory-slot').length, 1);
+    // 最后一对：第一关通关，显示整筐零件并可进下一关
+    matchPair(pairs[2]);
+    assert.equal(v.stage, 1);
+    assert.equal(v.phase, 'clear');
+    assert.equal(v.done, false);
+    assert.equal(v.matched.length, 6);
+    assert.equal(v.bin.length, 3);
+    assert.equal(v.bestStreak, 3);
+    assert.ok(app.textContent.includes('第 1 关，3 对零件全配齐'));
+    assert.equal(app.querySelectorAll('.memory-reward .memory-token').length, 3);
+    assert.equal(doc.activeElement, env.one('memory-next'), '通关后焦点应到下一关按钮');
+
+    env.one('memory-next').click();
+    v = env.view();
+    assert.equal(v.stage, 2);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.deck.length, 8, '第二关加到 4 对 8 张');
+    assert.equal(v.bin.length, 0);
+    assert.equal(v.streak, 0);
     assert.equal(env.acts('memory-flip').length, 8);
+    assert.equal(app.querySelectorAll('.memory-slot').length, 4);
+    assert.ok(app.querySelector('.memory-screen').classList.contains('memory-stage-2'));
+    const autoClearStage = () => {
+      const nowPairs = Object.values(env.view().deck.reduce((by, k, i) => { (by[k] = by[k] || []).push(i); return by; }, {}));
+      for (const p of nowPairs) matchPair(p);
+    };
+    autoClearStage();
+    v = env.view();
+    assert.equal(v.stage, 2);
+    assert.equal(v.phase, 'clear');
+    assert.equal(v.bestStreak, 4, '4 对连续配对成功');
+    assert.equal(app.querySelectorAll('.memory-reward .memory-token').length, 4);
+    assert.ok(app.textContent.includes('第 2 关，4 对零件全配齐'));
+
+    env.one('memory-next').click();
+    v = env.view();
+    assert.equal(v.stage, 3);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.deck.length, 12, '第三关加到 6 对 12 张');
+    assert.equal(env.acts('memory-flip').length, 12);
+    assert.equal(app.querySelectorAll('.memory-slot').length, 6);
+    assert.ok(app.querySelector('.memory-grid').classList.contains('memory-grid-12'));
+    autoClearStage();
+    v = env.view();
+    assert.equal(v.stage, 3);
+    assert.equal(v.phase, 'done');
+    assert.equal(v.done, true);
+    assert.equal(v.matched.length, 12);
+    assert.equal(v.bestStreak, 6);
+    assert.ok(app.textContent.includes(env.D.LINES.gameMemoryDone));
+    assert.equal(app.querySelectorAll('.memory-reward .memory-token').length, 6);
+    assert.equal(doc.activeElement, env.one('memory-again'), '三关全部通过后焦点应到再洗牌按钮');
+
+    env.one('memory-again').click();
+    v = env.view();
+    assert.equal(v.name, 'game-memory');
+    assert.equal(v.round, 2);
+    assert.equal(v.stage, 1);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.deck.length, 6);
+    assert.equal(v.bestStreak, 0);
+    assert.equal(v.bin.length, 0);
     env.clickAct('nav-home');
     assert.deepEqual(env.errors, []);
-  } finally { env.close(); }
+  } finally { win.close(); }
 });
 
-test('叠高高：点一块叠一块，可推倒重来，叠到 8 块完成并可再叠一座', () => {
+test('叠高高：吊车左右摆、松爪落块，偏了会滑落、重心出界会晃倒；三座塔逐座加高并可重来', async () => {
   const env = boot();
-  const { doc, app } = env;
+  const { win, doc, app } = env;
+  let now = 400000;
+  win.Date.now = () => now;
   try {
     env.clickAct('start-game', { 'data-game': 'stack' });
-    assert.equal(env.acts('stack-place').length, 4, '应有四种积木可选');
-    env.clickAct('stack-place', { 'data-idx': '2' });
-    assert.deepEqual(Array.from(env.view().stack), [2]);
-    assert.equal(app.querySelectorAll('.stack-block').length, 1);
-    assert.ok(app.querySelector('.game-meter').textContent.includes('再放'));
-    env.clickAct('stack-again'); // 此时是“推倒重来”
-    assert.deepEqual(Array.from(env.view().stack), []);
+    let v = env.view();
+    assert.equal(v.name, 'game-stack');
+    assert.equal(v.round, 1);
+    assert.equal(v.stage, 1);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.blocks.length, 0);
+    assert.equal(env.acts('stack-drop').length, 2, '工地和松爪按钮都可放下积木');
+    assert.ok(app.querySelector('.stack-cargo-held.stack-sun'), '爪子里应吊着第一块长梁');
+    assert.ok(app.querySelector('.stack-stage').style.getPropertyValue('--crane-x').includes('50'));
+    assert.equal(app.querySelectorAll('.stack-pick').length, 0, '不再是点颜色自动叠的旧玩法');
+
+    now += 500;
+    await sleep(100);
+    v = env.view();
+    assert.ok(v.angle > 0);
+    assert.ok(v.craneX > 50, '吊车应随时间左右摆动');
+    assert.ok(parseFloat(app.querySelector('.stack-stage').style.getPropertyValue('--crane-x')) > 50, '工地上的红针要跟着吊车动');
+
+    const aim = (x) => { v = env.view(); v.angle = Math.asin(Math.max(-1, Math.min(1, (x - 50) / 34))); v.craneX = x; v.lastTickAt = now; };
+    const drop = async () => {
+      const btn = app.querySelector('.stack-stage:not([disabled])') || app.querySelector('.stack-release:not([disabled])');
+      assert.ok(btn, '应该在可松爪状态');
+      btn.click();
+      assert.equal(env.view().phase, 'dropping');
+      assert.ok(btn.disabled || app.querySelector('.stack-release').disabled, '下落中不能重复松爪');
+      assert.ok(app.querySelector('.stack-block.stack-fall'), '应显示正在下落的独立积木');
+      await sleep(530);
+      return env.view();
+    };
+
+    aim(50);
+    v = await drop();
+    assert.equal(v.blocks.length, 1);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.lastOutcome, 'landed');
+    assert.equal(app.querySelectorAll('.stack-block:not(.stack-fall)').length, 1);
+    assert.ok(app.querySelector('.stack-com'), '塔上应出现重心标记');
+    assert.ok(app.textContent.includes('已叠 1 / 4 层'));
+    assert.ok(app.textContent.includes('稳！'));
+
+    // 太快偏到最右边：新块够不着塔顶，只滑掉这一块，已经叠好的塔保住
+    aim(84);
+    v = await drop();
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.lastOutcome, 'miss');
+    assert.equal(v.blocks.length, 1, '没搭上的新块不应加入小塔');
+    assert.equal(v.collapses, 0);
+    assert.ok(app.querySelector('.stack-tip').textContent.includes('滑下去'));
+
+    // 把第二块偏右放在 67.5：宽梁还压得住，塔还稳
+    aim(67.5);
+    v = await drop();
+    assert.equal(v.blocks.length, 2);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.lastOutcome, 'landed');
+    assert.ok(Math.abs(v.blocks[1].x - 67.5) < 0.05);
+    assert.ok(app.querySelectorAll('.stack-block').length === 2);
+
+    // 第三块再往右放到 82：上面三块合起来的重心越过下层的接触边，整座塔会晃倒
+    aim(82);
+    app.querySelector('.stack-stage:not([disabled])').click();
+    await sleep(530);
+    v = env.view();
+    assert.equal(v.phase, 'collapse');
+    assert.equal(v.blocks.length, 3);
+    assert.equal(v.collapses, 1);
+    assert.equal(app.querySelectorAll('.stack-block.is-tumbling').length, 3, '失稳后整座塔都应翻倒');
+    await sleep(830);
+    v = env.view();
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.blocks.length, 0, '晃倒后清空小塔重新搭');
+    assert.equal(v.lastOutcome, 'collapse');
+    assert.ok(app.querySelector('.stack-tip').textContent.includes('晃倒'));
+    assert.ok(app.querySelector('.stack-tip').textContent.includes('重心'));
+
+    // 重来一次后可以手动推倒重来，不记录分数
+    aim(50);
+    v = await drop();
+    assert.equal(v.blocks.length, 1);
+    env.one('stack-reset').click();
+    v = env.view();
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.blocks.length, 0);
+    assert.equal(v.lastOutcome, 'reset');
     assert.equal(app.querySelectorAll('.stack-block').length, 0);
-    const roundBeforeDone = env.view().round;
-    for (let i = 0; i < 8; i++) env.one('stack-place', { 'data-idx': String(i % 4) }).click();
-    assert.equal(env.view().stack.length, 8);
-    assert.equal(env.view().done, true, '叠到 8 块应完成');
-    assert.equal(app.querySelectorAll('.stack-block').length, 8);
-    assert.ok(app.textContent.includes('叠满 8 块啦'), '应显示叠满提示');
-    assert.equal(doc.activeElement, env.one('stack-again'), '完成后焦点应到再叠按钮');
-    env.clickAct('stack-again');
-    assert.equal(env.view().name, 'game-stack');
-    assert.equal(env.view().round, roundBeforeDone + 1);
-    assert.equal(env.view().done, false);
-    assert.deepEqual(Array.from(env.view().stack), []);
-    assert.equal(env.acts('stack-place').length, 4);
+    assert.ok(app.querySelector('.stack-tip').textContent.includes('推倒重来'));
+
+    const buildCentered = async (n) => {
+      for (let i = 0; i < n; i++) {
+        aim(50);
+        v = await drop();
+        if (i < n - 1) {
+          assert.equal(v.phase, 'playing');
+          assert.equal(v.blocks.length, i + 1);
+        }
+      }
+      return env.view();
+    };
+    v = await buildCentered(4);
+    assert.equal(v.stage, 1);
+    assert.equal(v.phase, 'clear');
+    assert.equal(v.done, false);
+    assert.equal(v.blocks.length, 4);
+    assert.ok(app.textContent.includes('第 1 座封顶啦'));
+    assert.equal(doc.activeElement, env.one('stack-next'), '封顶后焦点应到下一座按钮');
+
+    env.one('stack-next').click();
+    v = env.view();
+    assert.equal(v.stage, 2);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.blocks.length, 0);
+    v = await buildCentered(5);
+    assert.equal(v.stage, 2);
+    assert.equal(v.phase, 'clear');
+    assert.equal(v.blocks.length, 5);
+
+    env.one('stack-next').click();
+    v = env.view();
+    assert.equal(v.stage, 3);
+    assert.equal(v.blocks.length, 0);
+    v = await buildCentered(6);
+    assert.equal(v.stage, 3);
+    assert.equal(v.phase, 'done');
+    assert.equal(v.done, true);
+    assert.equal(v.blocks.length, 6);
+    assert.ok(app.textContent.includes(env.D.LINES.gameStackDone));
+    assert.equal(doc.activeElement, env.one('stack-again'));
+
+    env.one('stack-again').click();
+    v = env.view();
+    assert.equal(v.name, 'game-stack');
+    assert.equal(v.round, 2);
+    assert.equal(v.stage, 1);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.blocks.length, 0);
+    assert.equal(v.collapses, 0);
     env.clickAct('nav-home');
     assert.deepEqual(env.errors, []);
-  } finally { env.close(); }
+  } finally { win.close(); }
 });
