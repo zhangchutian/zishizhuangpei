@@ -27,8 +27,8 @@ const { JSDOM, VirtualConsole } = loadJsdom();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // B 线“数一数”题的正确答案在 count 字段，其余题在 answer 字段
 const answerOfB = (q) => (q.type === 'count' ? q.count : q.answer);
-// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈和分组开场白，共 317 条（唯一文本）
-const VOICE_COUNT = 317;
+// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈和分组开场白，共 324 条（唯一文本）
+const VOICE_COUNT = 324;
 
 /* ------------------------------------------------------------------ */
 /* 测试小工具：每个用例一个独立的 jsdom 窗口                              */
@@ -1357,12 +1357,12 @@ test('语音：没有中文系统声音时回退内置；有中文声音才调�
   } finally { env2.close(); }
 });
 
-test('离线产物：web/index.html 单文件、内嵌 317 条语音、无外链、无未替换占位符', () => {
+test('离线产物：web/index.html 单文件、内嵌 324 条语音、无外链、无未替换占位符', () => {
   const htmlPath = path.join(ROOT, 'web', 'index.html');
   assert.ok(fs.existsSync(htmlPath), '先运行 node tools/build.mjs');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const size = fs.statSync(htmlPath).size;
-  // 至少 4MB（317 条语音内嵌）；单文件
+  // 至少 4MB（324 条语音内嵌）；单文件
   assert.ok(size > 4 * 1024 * 1024, '单文件应内嵌语音，当前 ' + size);
   for (const marker of ['<!--STYLE-->', '<!--DATA-->', '<!--LOGIC-->', '<!--AUDIO-->', '<!--APP-->']) {
     assert.ok(!html.includes(marker), '残留占位符 ' + marker);
@@ -1384,7 +1384,7 @@ test('离线产物：web/index.html 单文件、内嵌 317 条语音、无外链
   assert.deepEqual(externalRefs, [], '发现外链资源');
   assert.ok(!/@import\s+url\(\s*["']?https?:/i.test(html), 'CSS 不应 @import 外网');
   assert.ok(!/url\(\s*["']?https?:\/\//i.test(html), 'CSS 不应引用外网 url()');
-  // 音频清单：317 条，每条有对应 mp3 且大小正常
+  // 音频清单：324 条，每条有对应 mp3 且大小正常
   const audioDir = path.join(ROOT, 'web', 'audio');
   const index = JSON.parse(fs.readFileSync(path.join(audioDir, 'index.json'), 'utf8'));
   assert.equal(Object.keys(index).length, VOICE_COUNT);
@@ -1792,7 +1792,7 @@ test('键盘可用性：工单自绘按钮可用 Enter/空格，家长入口支�
   } finally { env.close(); }
 });
 
-test('视口与横屏：模板允许缩放，构建产物保留 B3 分筐横屏布局', () => {
+test('视口与横屏：模板允许缩放，构建产物保留 B 线分筐和休息角小游戏的横屏布局', () => {
   const tpl = fs.readFileSync(path.join(ROOT, 'src', 'template.html'), 'utf8');
   const vm = tpl.match(/<meta name="viewport" content="([^"]+)"/);
   assert.ok(vm, '模板应有 viewport');
@@ -1804,4 +1804,160 @@ test('视口与横屏：模板允许缩放，构建产物保留 B3 分筐横屏�
   assert.ok(/@media \(orientation: landscape\) and \(max-height: 480px\) and \(min-width: 560px\)/.test(html), '构建产物应包含矮屏横屏规则');
   assert.ok(/\.bplay-body \.b-visual\.t-split \.split-baskets \{[^}]*flex-direction:\s*row/.test(html), 'B3 分筐在横屏应左右排');
   assert.ok(/\.bplay-body \.count-scatter \{\s*height:\s*156px;/.test(html), '横屏数一数画板应压矮');
+  assert.ok(/\.game-screen \.screen-body\.game-body \{[^}]*display:\s*grid;/.test(html), '小游戏屏在矮屏横屏应改用两栏网格');
+  assert.ok(/\.bubble-body \{[^}]*"prompt prompt" "meter pond" "result pond"/.test(html), '戳泡泡横屏应把进度/结果与泡泡池分列');
+  assert.ok(/\.memory-body \{[^}]*"prompt prompt" "meter grid" "result grid"/.test(html) && /\.memory-body \.memory-card \{\s*aspect-ratio:\s*1 \/ 1\.05;/.test(html), '翻翻配对横屏应缩成两行且不挤走结果区');
+  assert.ok(/\.stack-body \{[^}]*"prompt prompt" "stage meter" "stage controls"/.test(html), '叠高高横屏应把积木台与积木选项分列');
+  assert.ok(/@media \(orientation: landscape\) and \(max-height: 340px\) and \(min-width: 560px\)[^{]*\{[^}]*\.bubble \{\s*--bsize:\s*44px;/.test(html), '特别矮的横屏应缩小泡泡，避免被池塘边裁切');
+});
+
+test('休息角：三款小游戏从首页直接可进，退出回首页，不写存档也不亮灯', () => {
+  const env = boot();
+  const { Z, L, doc, win, app } = env;
+  try {
+    const before = JSON.stringify(env.state());
+    assert.equal(app.querySelectorAll('.game-card').length, 3, '首页应有三张游戏卡片');
+    assert.equal(app.querySelectorAll('.game-card').length, app.querySelectorAll('[data-act="start-game"]').length);
+    for (const id of ['bubble', 'memory', 'stack']) {
+      const card = env.one('start-game', { 'data-game': id });
+      assert.equal(card.tagName, 'BUTTON', '游戏入口应是原生按钮');
+      card.focus();
+      card.click();
+      assert.equal(env.view().name, 'game-' + id, '应进入游戏 ' + id);
+      assert.equal(JSON.stringify(env.state()), before, '进游戏不能改存档状态');
+      env.clickAct('nav-home');
+      assert.equal(env.view().name, 'home', id + ' 应能返回首页');
+      assert.ok(app.querySelector('.game-card'), '回首页后应仍能看到游戏卡片');
+    }
+    // Esc 也是退出游戏：从叠高高进入后按 Esc 应回首页
+    env.clickAct('start-game', { 'data-game': 'stack' });
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(env.view().name, 'home', 'Esc 应能从游戏返回首页');
+    const { D } = env;
+    for (const line of ['gameIntro', 'gameBubbleIntro', 'gameBubbleDone', 'gameMemoryIntro', 'gameMemoryDone', 'gameStackIntro', 'gameStackDone']) {
+      assert.ok(D.LINES[line], '题库应包含游戏语音文案 ' + line);
+    }
+    assert.equal(JSON.stringify(env.state()), before, '玩过游戏也不能写入任何必做进度');
+    assert.equal(L.isWorkOpen(env.state()), false, '游戏不应提前打开工单');
+    assert.equal(L.isStepOpen(env.state(), 'B1'), true, '未解锁时仍可进入 B1，但游戏不应改变进度');
+    assert.deepEqual(env.errors, []);
+  } finally { env.close(); }
+});
+
+test('戳泡泡：点破 12 个泡泡逐个数，全部戳破有完成反馈，“再玩一池”重置', () => {
+  const env = boot();
+  const { doc, app } = env;
+  try {
+    env.clickAct('start-game', { 'data-game': 'bubble' });
+    assert.equal(env.view().name, 'game-bubble');
+    let bubbles = env.acts('bubble-pop');
+    assert.equal(bubbles.length, 12, '一池应有 12 个泡泡');
+    assert.ok(bubbles.every((b) => b.tagName === 'BUTTON'), '泡泡应是原生按钮');
+    bubbles[0].click();
+    assert.equal(env.view().popped[0], true);
+    assert.ok(bubbles[0].classList.contains('is-popped'));
+    assert.equal(bubbles[0].getAttribute('aria-pressed'), 'true');
+    assert.equal(bubbles[0].getAttribute('tabindex'), '-1');
+    assert.equal(doc.getElementById('bubble-count').textContent, '1');
+    bubbles[0].click();
+    assert.equal(Object.keys(env.view().popped).length, 1, '已戳破的泡泡再点应无效果');
+    for (let i = 1; i < 12; i++) env.one('bubble-pop', { 'data-idx': String(i) }).click();
+    assert.equal(env.view().done, true, '12 个全部戳破后应完成');
+    assert.ok(app.querySelector('.game-result .success-flash'), '应显示完成反馈');
+    assert.equal(doc.activeElement, env.one('bubble-again'), '完成后焦点应到再玩按钮');
+    env.clickAct('bubble-again');
+    assert.equal(env.view().name, 'game-bubble');
+    assert.equal(env.view().round, 2);
+    assert.equal(env.view().done, false);
+    assert.deepEqual(Object.keys(env.view().popped), []);
+    assert.equal(env.acts('bubble-pop').length, 12);
+    env.clickAct('nav-home');
+    assert.deepEqual(env.errors, []);
+  } finally { env.close(); }
+});
+
+test('翻翻配对：错配两张后自动翻回，8 张全部配对成功后完成并可再洗一次', async () => {
+  const env = boot();
+  const { doc, app } = env;
+  try {
+    env.clickAct('start-game', { 'data-game': 'memory' });
+    const deck = env.view().deck.slice();
+    assert.equal(deck.length, 8);
+    const byKind = {};
+    deck.forEach((kind, idx) => { (byKind[kind] = byKind[kind] || []).push(idx); });
+    const kinds = Object.keys(byKind);
+    assert.equal(kinds.length, 4);
+    assert.ok(kinds.every((k) => byKind[k].length === 2), '每种图案应各有两张');
+    const cards = env.acts('memory-flip');
+    assert.equal(cards.length, 8);
+    assert.ok(cards.every((b) => b.tagName === 'BUTTON'));
+
+    // 先翻两张不同的：两张都高亮，短暂锁定，自动翻回后还能继续翻
+    const a = byKind[kinds[0]][0], b = byKind[kinds[1]][0], c = byKind[kinds[2]][0];
+    env.one('memory-flip', { 'data-idx': String(a) }).click();
+    assert.deepEqual(Array.from(env.view().open), [a]);
+    env.one('memory-flip', { 'data-idx': String(b) }).click();
+    assert.equal(env.view().lock, true, '错配应短暂锁定');
+    assert.deepEqual(Array.from(env.view().open), [a, b]);
+    assert.equal(env.acts('memory-flip').filter((x) => x.classList.contains('is-open')).length, 2);
+    env.one('memory-flip', { 'data-idx': String(c) }).click();
+    assert.deepEqual(Array.from(env.view().open), [a, b], '锁定期间点其它牌不应改变翻开状态');
+    await sleep(1050);
+    assert.equal(env.view().lock, false);
+    assert.deepEqual(Array.from(env.view().open), []);
+    assert.equal(app.querySelectorAll('.memory-card.is-open').length, 0, '错配的两张应自动翻回');
+
+    // 逐对配：每配成一对即时亮起，最后一张配完成功
+    for (let k = 0; k < kinds.length; k++) {
+      const pair = byKind[kinds[k]];
+      env.one('memory-flip', { 'data-idx': String(pair[0]) }).click();
+      env.one('memory-flip', { 'data-idx': String(pair[1]) }).click();
+      const matched = Array.from(env.view().matched).sort((x, y) => x - y);
+      assert.equal(matched.length, (k + 1) * 2);
+      const matchedCards = env.acts('memory-flip').filter((x) => x.classList.contains('is-matched'));
+      assert.equal(matchedCards.length, (k + 1) * 2);
+      assert.ok(matchedCards.every((x) => x.getAttribute('tabindex') === '-1'), '已配对的牌不应再被 Tab 到');
+    }
+    assert.equal(env.view().done, true);
+    assert.ok(app.textContent.includes('全都配成对啦'), '应显示配对完成反馈');
+    assert.equal(doc.activeElement, env.one('memory-again'), '完成后焦点应到再玩按钮');
+    env.clickAct('memory-again');
+    assert.equal(env.view().round, 2);
+    assert.equal(env.view().done, false);
+    assert.deepEqual(Array.from(env.view().matched), []);
+    assert.equal(env.acts('memory-flip').length, 8);
+    env.clickAct('nav-home');
+    assert.deepEqual(env.errors, []);
+  } finally { env.close(); }
+});
+
+test('叠高高：点一块叠一块，可推倒重来，叠到 8 块完成并可再叠一座', () => {
+  const env = boot();
+  const { doc, app } = env;
+  try {
+    env.clickAct('start-game', { 'data-game': 'stack' });
+    assert.equal(env.acts('stack-place').length, 4, '应有四种积木可选');
+    env.clickAct('stack-place', { 'data-idx': '2' });
+    assert.deepEqual(Array.from(env.view().stack), [2]);
+    assert.equal(app.querySelectorAll('.stack-block').length, 1);
+    assert.ok(app.querySelector('.game-meter').textContent.includes('再放'));
+    env.clickAct('stack-again'); // 此时是“推倒重来”
+    assert.deepEqual(Array.from(env.view().stack), []);
+    assert.equal(app.querySelectorAll('.stack-block').length, 0);
+    const roundBeforeDone = env.view().round;
+    for (let i = 0; i < 8; i++) env.one('stack-place', { 'data-idx': String(i % 4) }).click();
+    assert.equal(env.view().stack.length, 8);
+    assert.equal(env.view().done, true, '叠到 8 块应完成');
+    assert.equal(app.querySelectorAll('.stack-block').length, 8);
+    assert.ok(app.textContent.includes('叠满 8 块啦'), '应显示叠满提示');
+    assert.equal(doc.activeElement, env.one('stack-again'), '完成后焦点应到再叠按钮');
+    env.clickAct('stack-again');
+    assert.equal(env.view().name, 'game-stack');
+    assert.equal(env.view().round, roundBeforeDone + 1);
+    assert.equal(env.view().done, false);
+    assert.deepEqual(Array.from(env.view().stack), []);
+    assert.equal(env.acts('stack-place').length, 4);
+    env.clickAct('nav-home');
+    assert.deepEqual(env.errors, []);
+  } finally { env.close(); }
 });

@@ -35,17 +35,18 @@ test('真实产物：加载 web/index.html 能启动，并能从首页走到 A �
     assert.equal(doc.querySelectorAll('#app .a-card').length, 3);
     assert.equal(doc.querySelectorAll('#app .step-btn').length, 7);
     assert.equal(doc.querySelectorAll('#app .ext-card').length, 2);
-    assert.equal(Object.keys(win.ZSZP_AUDIO || {}).length, 317, '真实产物应内嵌 317 条语音');
+    assert.equal(Object.keys(win.ZSZP_AUDIO || {}).length, 324, '真实产物应内嵌 324 条语音');
 
     const fixedLine = '这里是家长页，请爸爸妈妈长按左下角的齿轮。';
     assert.equal(Z.D.LINES.parentGate, fixedLine, '产物应包含最新的家长入口语音文案');
     assert.ok(win.ZSZP_AUDIO[fixedLine], '修正后的家长入口语音应已内嵌，而不是旧录音');
     const audioIndex = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'audio', 'index.json'), 'utf8'));
-    assert.equal(audioIndex[fixedLine], '0284.mp3', '新文案应指向重录后的 0284.mp3');
+    const audioFile = audioIndex[fixedLine];
+    assert.match(audioFile || '', /^\d{4}\.mp3$/, '新文案应指向重录后的录音文件，清单编号可随后续加句而顺移');
     assert.ok(!audioIndex['这里是家长页，请爸爸妈妈长按右下角的齿轮。'], '旧文案不应还留在语音索引里');
     assert.equal(
       win.ZSZP_AUDIO[fixedLine],
-      'data:audio/mpeg;base64,' + fs.readFileSync(path.join(ROOT, 'web', 'audio', '0284.mp3')).toString('base64'),
+      'data:audio/mpeg;base64,' + fs.readFileSync(path.join(ROOT, 'web', 'audio', audioFile)).toString('base64'),
       '内嵌的新文案语音应与 web/audio 中重录的音频逐字节一致'
     );
     assert.deepEqual(errors, []);

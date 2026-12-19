@@ -26,7 +26,7 @@ function buildPages() {
   return { tmp, out, html: fs.readFileSync(out, 'utf8') };
 }
 
-test('在线发布产物：首屏轻量且不内嵌语音，317 个 MP3 按清单外置并与源文件一致', () => {
+test('在线发布产物：首屏轻量且不内嵌语音，全部 MP3 按清单外置并与源文件一致', () => {
   const built = buildPages();
   try {
     const html = built.html;
@@ -44,8 +44,9 @@ test('在线发布产物：首屏轻量且不内嵌语音，317 个 MP3 按清�
     assert.ok(match, '找不到外置语音清单 ZSZP_AUDIO_FILES');
     const manifest = JSON.parse(match[1]);
     const sourceIndex = JSON.parse(fs.readFileSync(path.join(AUDIO, 'index.json'), 'utf8'));
-    assert.equal(Object.keys(manifest).length, 317);
-    assert.equal(Object.keys(sourceIndex).length, 317);
+    const audioCount = Object.keys(sourceIndex).length;
+    assert.equal(audioCount, 324);
+    assert.equal(Object.keys(manifest).length, audioCount);
     for (const [text, file] of Object.entries(sourceIndex)) {
       assert.equal(manifest[text], file, '清单里的文件名应与语音索引一致：' + text);
       const source = fs.readFileSync(path.join(AUDIO, file));
@@ -53,7 +54,7 @@ test('在线发布产物：首屏轻量且不内嵌语音，317 个 MP3 按清�
       assert.ok(source.equals(published), '外置 MP3 应与源文件逐字节一致：' + file);
       assert.ok(published.length > 600);
     }
-    assert.equal(fs.readdirSync(path.join(built.tmp, 'audio')).length, 317);
+    assert.equal(fs.readdirSync(path.join(built.tmp, 'audio')).length, audioCount);
   } finally {
     fs.rmSync(built.tmp, { recursive: true, force: true });
   }
@@ -100,13 +101,13 @@ test('在线发布产物：轻量页面能启动，点读时请求对应的外�
     assert.equal(doc.querySelectorAll('#app .step-btn').length, 7);
     assert.equal(doc.querySelectorAll('#app .ext-card').length, 2);
     assert.equal(Object.keys(win.ZSZP_AUDIO || {}).length, 0);
-    assert.equal(Object.keys(win.ZSZP_AUDIO_FILES || {}).length, 317);
+    assert.equal(Object.keys(win.ZSZP_AUDIO_FILES || {}).length, 324);
 
     Z.openParent();
     await sleep(80);
     const parentText = doc.querySelector('#app').textContent;
     assert.ok(parentText.includes('内置语音（在线）'));
-    assert.ok(parentText.includes('内置语音：317 条预录，用到哪条加载哪条。'));
+    assert.ok(parentText.includes('内置语音：324 条预录，用到哪条加载哪条。'));
     assert.ok(!parentText.includes('断网也能用'));
     assert.deepEqual(audio.created, ['audio/' + win.ZSZP_AUDIO_FILES[Z.D.LINES.parentIn]], '进入家长页只应加载开场白这一条');
     const beforeClick = audio.created.length;

@@ -34,6 +34,7 @@
   let parentHoldTimer = 0;
   let parentHoldFired = false;
   let dragState = null;
+  let gameTimer = 0;
   const spokenLog = [];
 
   /* ============================================================
@@ -47,6 +48,20 @@
     gear: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm8.3 4.9v-2.2l-1.9-.5a6.5 6.5 0 0 0-.7-1.7l1-1.7-1.5-1.5-1.7 1a6.6 6.6 0 0 0-1.8-.7L13.2 4h-2.2l-.5 1.9a6.6 6.6 0 0 0-1.8.7l-1.7-1-1.5 1.5 1 1.7a6.5 6.5 0 0 0-.7 1.7L4 10.9v2.2l1.9.5c.2.6.4 1.2.7 1.7l-1 1.7 1.5 1.5 1.7-1c.5.3 1.1.5 1.8.7l.5 1.9h2.2l.5-1.9a6.6 6.6 0 0 0 1.8-.7l1.7 1 1.5-1.5-1-1.7c.3-.5.5-1.1.7-1.7l1.9-.5Z" fill="currentColor"/></svg>',
     lock: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="currentColor"/><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+
+  /* ============================================================
+   * 休息角：单纯好玩的小游戏。没有输赢，不记分，不写进学习存档。
+   * ============================================================ */
+  const GAMES = [
+    { id: 'bubble', name: '戳泡泡', tag: '啵啵啵，戳个痛快' },
+    { id: 'memory', name: '翻翻配对', tag: '记住位置，配成一对' },
+    { id: 'stack', name: '叠高高', tag: '挑块积木，叠座小塔' }
+  ];
+  const GAME_ICONS = {
+    bubble: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="17" cy="30" r="12" fill="#8fd3ef"/><circle cx="34" cy="15" r="8" fill="#ffd36e"/><circle cx="13" cy="25" r="3" fill="#fff" opacity=".8"/><circle cx="32" cy="12" r="2" fill="#fff" opacity=".8"/><circle cx="21" cy="35" r="2" fill="#fff" opacity=".5"/></svg>',
+    memory: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="14" width="19" height="26" rx="5" fill="#f6b87c" transform="rotate(-8 14 27)"/><rect x="21" y="9" width="19" height="26" rx="5" fill="#9fc7e8" transform="rotate(7 30 22)"/><path d="m30 16 1.9 3.8 4.2.6-3 3 .7 4.1-3.8-2-3.8 2 .7-4.1-3-3 4.2-.6z" fill="#fff"/></svg>',
+    stack: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="29" width="30" height="10" rx="4" fill="#e8a45c"/><rect x="12" y="19" width="25" height="10" rx="4" fill="#7dc58d"/><rect x="9" y="9" width="22" height="10" rx="4" fill="#f1c45c"/></svg>'
   };
 
   /* ============================================================
@@ -349,7 +364,14 @@
     el.classList.add('shake');
     setTimeout(function () { if (el && el.classList) el.classList.remove('shake'); }, 520);
   }
-  function show(v) { Speech.stop(); clearHint(); view = v; render(); }
+  function show(v) {
+    Speech.stop();
+    clearHint();
+    clearTimeout(gameTimer);
+    gameTimer = 0;
+    view = v;
+    render();
+  }
 
   function topbar(title, backAct, opts) {
     opts = opts || {};
@@ -387,6 +409,12 @@
       + '<span class="ext-ico" aria-hidden="true">' + ext.icon + '</span>'
       + '<span class="ext-info"><b>' + esc(ext.name) + '</b><small>选做 · 不算必做</small><span class="ext-pips">' + pips + '</span></span>'
       + (done ? '<span class="wo-stamp">' + ICON.check + '</span>' : '')
+      + '</button>';
+  }
+  function gameCard(g) {
+    return '<button class="game-card game-card-' + g.id + '" data-act="start-game" data-game="' + g.id + '">'
+      + '<span class="game-ico" aria-hidden="true">' + GAME_ICONS[g.id] + '</span>'
+      + '<span class="game-info"><b>' + esc(g.name) + '</b><small>' + esc(g.tag) + '</small></span>'
       + '</button>';
   }
 
@@ -436,6 +464,11 @@
       + '<div class="line-head"><span class="line-pill pill-ext">选做小挑战</span><span class="line-title">准备好了就试试</span><span class="line-sub">不算必做 · 不占亮灯</span></div>'
       + '<div class="ext-grid">' + D.EXTS.map(extCard).join('') + '</div>'
       + '</section>';
+    const gameSection = '<section class="line line-games">'
+      + '<div class="line-head"><span class="line-pill pill-game">休息角</span><span class="line-title">玩一会儿，给大脑放个假</span><span class="line-sub">不记分 · 随时可玩</span>'
+      + '<button class="mini-say" data-act="say-line" data-line="gameIntro" aria-label="听一听">' + ICON.speaker + '</button></div>'
+      + '<div class="game-grid">' + GAMES.map(gameCard).join('') + '</div>'
+      + '</section>';
 
     return '<div class="home">'
       + '<header class="home-top">'
@@ -455,6 +488,7 @@
       + '<ol class="stairs">' + stairs + '</ol>'
       + '</section>'
       + extSection
+      + gameSection
       + workSection
       + '<footer class="home-foot">'
       + '<button class="parent-entry" id="parent-entry" data-act="parent-tap" aria-label="家长入口，长按">' + ICON.gear + '<span>家长入口 · 长按</span></button>'
@@ -1321,6 +1355,214 @@
   }
 
   /* ============================================================
+   * 休息角：三个单纯的小游戏
+   * 只改 view 里的临时状态；不记分、不限时、不调用 save()。
+   * ============================================================ */
+  function shuffleOrder(n, rnd) {
+    const a = Array.from({ length: n }, function (_, i) { return i; });
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  /* ----- 小游戏 1：戳泡泡 ----- */
+  const BUBBLE_TOTAL = 12;
+  const BUBBLE_WORDS = ['啵', '噗', '咕', '啪'];
+  const BUBBLE_HUES = [198, 38, 332, 150, 262, 14];
+  function bubbleLayout(round) {
+    const rnd = D.mulberry32(D.hashStr('bubble-layout:' + round));
+    const cells = shuffleOrder(BUBBLE_TOTAL, rnd);
+    return cells.map(function (cell, i) {
+      const col = cell % 4, row = Math.floor(cell / 4);
+      const left = ((col + 0.5) * 25 + (rnd() * 2.4 - 1.2)).toFixed(2);
+      const top = ((row + 0.5) * 33.33 + (rnd() * 6 - 3)).toFixed(2);
+      const hue = BUBBLE_HUES[(i + round) % BUBBLE_HUES.length];
+      const dur = (3.2 + ((i * 5 + round) % 5) * 0.33).toFixed(2);
+      const delay = (-((i * 0.37) % 2.4)).toFixed(2);
+      return { left: left, top: top, hue: hue, dur: dur, delay: delay };
+    });
+  }
+  function renderBubble() {
+    const popped = view.popped || {};
+    const count = Object.keys(popped).length;
+    const bubbles = bubbleLayout(view.round || 1).map(function (p, i) {
+      const on = !!popped[i];
+      return '<button class="bubble' + (on ? ' is-popped' : '') + '" style="left:' + p.left + '%;top:' + p.top + '%;--h:' + p.hue + ';--dur:' + p.dur + 's;--delay:' + p.delay + 's" data-act="bubble-pop" data-idx="' + i + '" tabindex="' + (on ? '-1' : '0') + '" aria-label="' + (on ? '泡泡，已经戳破' : '戳破这个泡泡') + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="bubble-word" aria-hidden="true">' + BUBBLE_WORDS[i % BUBBLE_WORDS.length] + '</span></button>';
+    }).join('');
+    return '<div class="screen game-screen bubble-screen">'
+      + topbar('戳泡泡', 'nav-home')
+      + '<main class="screen-body game-body bubble-body">'
+      + promptCard(D.LINES.gameBubbleIntro)
+      + '<div class="game-meter" role="status" aria-live="polite">已经戳破 <b id="bubble-count">' + count + '</b> / ' + BUBBLE_TOTAL + ' 个泡泡</div>'
+      + '<div class="bubble-pond' + (view.done ? ' is-done' : '') + '">' + bubbles + '</div>'
+      + (view.done
+        ? '<div class="game-result success-panel compact" role="status"><div class="success-flash">' + esc(D.LINES.gameBubbleDone) + '</div><div class="success-actions"><button class="btn primary" data-act="bubble-again">再玩一池</button><button class="btn soft" data-act="nav-home">回首页</button></div></div>'
+        : '')
+      + '</main></div>';
+  }
+  function popBubble(el) {
+    if (view.name !== 'game-bubble' || view.done) return;
+    const idx = Number(el.getAttribute('data-idx'));
+    if (!Number.isInteger(idx) || idx < 0 || idx >= BUBBLE_TOTAL || view.popped[idx]) return;
+    view.popped[idx] = true;
+    el.classList.add('is-popped');
+    el.setAttribute('tabindex', '-1');
+    el.setAttribute('aria-pressed', 'true');
+    el.setAttribute('aria-label', '泡泡，已经戳破');
+    SFX.tap();
+    const n = Object.keys(view.popped).length;
+    const countEl = document.getElementById('bubble-count');
+    if (countEl) countEl.textContent = String(n);
+    if (n >= BUBBLE_TOTAL) {
+      view.done = true;
+      focusSelOnce = '.game-result .btn.primary';
+      render();
+      SFX.good();
+      Speech.say(D.LINES.gameBubbleDone);
+    }
+  }
+  function startBubble(round) {
+    show({ name: 'game-bubble', round: round || 1, popped: {}, done: false });
+    Speech.say(D.LINES.gameBubbleIntro);
+  }
+
+  /* ----- 小游戏 2：翻翻配对 ----- */
+  const MEMORY_KINDS = [
+    { id: 'apple', icon: '🍎', name: '苹果' },
+    { id: 'banana', icon: '🍌', name: '香蕉' },
+    { id: 'grape', icon: '🍇', name: '葡萄' },
+    { id: 'strawberry', icon: '🍓', name: '草莓' }
+  ];
+  const MEMORY_BY_ID = {};
+  MEMORY_KINDS.forEach(function (k) { MEMORY_BY_ID[k.id] = k; });
+  function memoryDeck(round) {
+    const bag = [];
+    MEMORY_KINDS.forEach(function (k) { bag.push(k.id); bag.push(k.id); });
+    const order = shuffleOrder(bag.length, D.mulberry32(D.hashStr('memory-deck:' + round)));
+    return order.map(function (i) { return bag[i]; });
+  }
+  function renderMemory() {
+    const open = view.open || [], matched = view.matched || [];
+    let cards = '';
+    (view.deck || []).forEach(function (kindId, i) {
+      const k = MEMORY_BY_ID[kindId];
+      if (!k) return;
+      const isOpen = open.indexOf(i) >= 0, isMatched = matched.indexOf(i) >= 0;
+      const face = isOpen || isMatched;
+      const label = isMatched ? k.name + '，已经配对' : isOpen ? k.name + '，翻开了' : '第 ' + (i + 1) + ' 张卡片，背面朝上';
+      cards += '<button class="memory-card' + (face ? ' is-open' : '') + (isMatched ? ' is-matched' : '') + '" data-act="memory-flip" data-idx="' + i + '"' + (isMatched ? ' tabindex="-1"' : '') + ' aria-label="' + label + '" aria-pressed="' + (face ? 'true' : 'false') + '"><span class="memory-card-in" aria-hidden="true"><span class="memory-face memory-front">?</span><span class="memory-face memory-back">' + k.icon + '</span></span></button>';
+    });
+    return '<div class="screen game-screen memory-screen">'
+      + topbar('翻翻配对', 'nav-home')
+      + '<main class="screen-body game-body memory-body">'
+      + promptCard(D.LINES.gameMemoryIntro)
+      + '<div class="game-meter" role="status" aria-live="polite">已经找到 <b>' + Math.floor(matched.length / 2) + '</b> / ' + MEMORY_KINDS.length + ' 对</div>'
+      + '<div class="memory-grid" role="group" aria-label="翻牌区">' + cards + '</div>'
+      + (view.done
+        ? '<div class="game-result success-panel compact" role="status"><div class="success-flash">' + esc(D.LINES.gameMemoryDone) + '</div><div class="success-actions"><button class="btn primary" data-act="memory-again">再洗一次牌</button><button class="btn soft" data-act="nav-home">回首页</button></div></div>'
+        : '')
+      + '</main></div>';
+  }
+  function startMemory(round) {
+    show({ name: 'game-memory', round: round || 1, deck: memoryDeck(round || 1), open: [], matched: [], lock: false, done: false });
+    Speech.say(D.LINES.gameMemoryIntro);
+  }
+  function flipMemory(idx) {
+    if (view.name !== 'game-memory' || view.lock || view.done) return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= view.deck.length || view.matched.indexOf(idx) >= 0 || view.open.indexOf(idx) >= 0) return;
+    view.open.push(idx);
+    if (view.open.length === 1) { render(); SFX.tap(); return; }
+    const a = view.open[0], b = view.open[1];
+    if (view.deck[a] === view.deck[b]) {
+      view.matched.push(a, b);
+      view.open = [];
+      if (view.matched.length >= view.deck.length) {
+        view.done = true;
+        focusSelOnce = '.game-result .btn.primary';
+        render();
+        SFX.good();
+        Speech.say(D.LINES.gameMemoryDone);
+      } else {
+        render();
+        SFX.good();
+        Speech.say(D.LINES.pairOneDone);
+      }
+    } else {
+      view.lock = true;
+      render();
+      SFX.soft();
+      clearTimeout(gameTimer);
+      gameTimer = setTimeout(function () {
+        gameTimer = 0;
+        if (view.name !== 'game-memory' || !view.lock) return;
+        view.open = [];
+        view.lock = false;
+        render();
+      }, 950);
+    }
+  }
+
+  /* ----- 小游戏 3：叠高高 ----- */
+  const STACK_GOAL = 8;
+  const STACK_KINDS = [
+    { id: 'sun', name: '太阳' },
+    { id: 'leaf', name: '树叶' },
+    { id: 'lake', name: '湖水' },
+    { id: 'flower', name: '小花' }
+  ];
+  function renderStack() {
+    const stack = view.stack || [];
+    let blocks = '';
+    stack.forEach(function (k, i) {
+      const kind = STACK_KINDS[k] || STACK_KINDS[0];
+      const tilt = ((((i * 7 + (view.round || 1) * 3) % 5) - 2) * 0.42).toFixed(2);
+      blocks += '<span class="stack-block stack-' + kind.id + (i === stack.length - 1 ? ' is-new' : '') + '" style="--tilt:' + tilt + 'deg" aria-hidden="true"></span>';
+    });
+    const picks = STACK_KINDS.map(function (k, i) {
+      return '<button class="stack-pick stack-' + k.id + '" data-act="stack-place" data-idx="' + i + '" aria-label="放一块' + k.name + '积木"><span class="stack-pick-face" aria-hidden="true"></span><span class="stack-pick-name">' + k.name + '</span></button>';
+    }).join('');
+    const left = Math.max(0, STACK_GOAL - stack.length);
+    const meter = stack.length === 0
+      ? '点一块喜欢的积木，把它叠上去'
+      : (view.done ? '叠满 ' + STACK_GOAL + ' 块啦！' : '已经叠了 <b>' + stack.length + '</b> 块 · 再放 <b>' + left + '</b> 块');
+    return '<div class="screen game-screen stack-screen">'
+      + topbar('叠高高', 'nav-home')
+      + '<main class="screen-body game-body stack-body">'
+      + promptCard(D.LINES.gameStackIntro)
+      + '<div class="game-meter" role="status" aria-live="polite">' + meter + '</div>'
+      + '<div class="stack-stage' + (view.done ? ' is-done' : '') + '"><div class="stack-cloud" aria-hidden="true"></div>'
+      + '<div class="stack-tower">' + blocks + '</div>'
+      + '<div class="stack-ground" aria-hidden="true"></div></div>'
+      + (view.done
+        ? '<div class="game-result success-panel compact" role="status"><div class="success-flash">' + esc(D.LINES.gameStackDone) + '</div><div class="success-actions"><button class="btn primary" data-act="stack-again">再叠一座</button><button class="btn soft" data-act="nav-home">回首页</button></div></div>'
+        : '<div class="stack-controls"><div class="stack-picks">' + picks + '</div>' + (stack.length ? '<button class="stack-reset" data-act="stack-again">推倒重来</button>' : '') + '</div>')
+      + '</main></div>';
+  }
+  function startStack(round) {
+    show({ name: 'game-stack', round: round || 1, stack: [], done: false });
+    Speech.say(D.LINES.gameStackIntro);
+  }
+  function placeBlock(idx) {
+    if (view.name !== 'game-stack' || view.done) return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= STACK_KINDS.length) return;
+    view.stack.push(idx);
+    if (view.stack.length >= STACK_GOAL) {
+      view.done = true;
+      focusSelOnce = '.game-result .btn.primary';
+      render();
+      SFX.merge();
+      Speech.say(D.LINES.gameStackDone);
+    } else { render(); SFX.tap(); }
+  }
+  function startGame(id) {
+    if (id === 'bubble') startBubble(1);
+    else if (id === 'memory') startMemory(1);
+    else if (id === 'stack') startStack(1);
+  }
+
+  /* ============================================================
    * 渲染分发 + 渲染后处理（配对连线、滚动回顶）
    * ============================================================ */
   /* 键盘焦点：render() 会整体换掉 DOM，先记住当前控件的语义位置，
@@ -1393,6 +1635,18 @@
       }
       return pick('.workplay-body .success-actions .btn') || pick('.tb-title') || pick('.tb-btn.back');
     }
+    if (view.name === 'game-bubble') {
+      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
+      return pick('.bubble:not(.is-popped)') || pick('.tb-btn.back');
+    }
+    if (view.name === 'game-memory') {
+      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
+      return pick('.memory-card:not(.is-matched)') || pick('.tb-btn.back');
+    }
+    if (view.name === 'game-stack') {
+      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
+      return pick('.stack-pick') || pick('.tb-btn.back');
+    }
     return pick('.tb-title') || pick('.tb-btn.back');
   }
   function applyRenderFocus(prev, forced) {
@@ -1428,6 +1682,9 @@
       case 'work-list': html = renderWorkList(); break;
       case 'work-play': html = renderWorkPlay(); break;
       case 'parent': html = renderParent(); break;
+      case 'game-bubble': html = renderBubble(); break;
+      case 'game-memory': html = renderMemory(); break;
+      case 'game-stack': html = renderStack(); break;
       default: html = renderHome();
     }
     app.innerHTML = html;
@@ -1511,6 +1768,9 @@
         return wo.hands.finishSay.concat([D.LINES.opNext]);
       }
       case 'parent': return [D.LINES.voiceTest];
+      case 'game-bubble': return view.done ? [D.LINES.gameBubbleDone, D.LINES.gameIntro] : [D.LINES.gameBubbleIntro];
+      case 'game-memory': return view.done ? [D.LINES.gameMemoryDone, D.LINES.gameIntro] : [D.LINES.gameMemoryIntro];
+      case 'game-stack': return view.done ? [D.LINES.gameStackDone, D.LINES.gameIntro] : [D.LINES.gameStackIntro];
       default: return [];
     }
   }
@@ -1696,6 +1956,14 @@
         case 'nav-worklist': goWorkList(); break;
         case 'go-agroup': goAGroup(el.getAttribute('data-gid')); break;
         case 'go-parts': goParts(); break;
+        /* ----- 休息角小游戏 ----- */
+        case 'start-game': startGame(el.getAttribute('data-game')); break;
+        case 'bubble-pop': popBubble(el); break;
+        case 'bubble-again': startBubble((view.round || 1) + 1); break;
+        case 'memory-flip': flipMemory(Number(el.getAttribute('data-idx'))); break;
+        case 'memory-again': startMemory((view.round || 1) + 1); break;
+        case 'stack-place': placeBlock(Number(el.getAttribute('data-idx'))); break;
+        case 'stack-again': startStack((view.round || 1) + 1); break;
         case 'go-bstep': {
           const stepId = el.getAttribute('data-step');
           if (!L.isStepOpen(S, stepId)) {
@@ -2253,6 +2521,7 @@
     else if (view.name === 'b-play') { if (view.extId) { if (view.extFrom === 'work-list') goWorkList(); else goHome(); } else goHome(); }
     else if (view.name === 'work-play' || view.name === 'work-list' || view.name === 'parts') goHome();
     else if (view.name === 'parent') goHome();
+    else if (view.name === 'game-bubble' || view.name === 'game-memory' || view.name === 'game-stack') goHome();
     else if (view.name === 'b-done') { if (view.extId && view.extFrom === 'work-list') goWorkList(); else goHome(); }
   });
 
