@@ -225,7 +225,7 @@
   /* ---------------- B 线 7 级台阶 ---------------- */
   const B_STEPS = [
     {
-      id: 'B1', name: '数一数', icon: '🔢', skill: '1–10 点数，手口一致；最后一个数就是总数',
+      id: 'B1', name: '数一数', icon: '🔢', skill: '1–10 点数，手口一致；从带点点的少量数字卡里选总数',
       hint: 'count',
       questions: [
         { id: 'b1-1', type: 'count', item: 'wood', count: 3, layout: 'row', prompt: '数一数，这里有几块木？', doneSay: '一共 3 块木，数对啦！' },
@@ -239,7 +239,7 @@
       ]
     },
     {
-      id: 'B2', name: '比一比', icon: '⚖️', skill: '一一对应比多少：多、少、一样多',
+      id: 'B2', name: '比一比', icon: '⚖️', skill: '看图比多少：用箭头选左、右，或用等号选一样多，不用先认字',
       hint: 'count',
       questions: [
         { id: 'b2-1', type: 'compare', form: 'wood', left: 3, right: 2, ask: '多', answer: 'left' },
@@ -253,7 +253,7 @@
       ]
     },
     {
-      id: 'B3', name: '5 的分与合', icon: '🧺', skill: '一个数能拆成两部分（2–5）',
+      id: 'B3', name: '5 的分与合', icon: '🧺', skill: '先把实物分到两个筐里；数字分合式也配着点子数，不靠背',
       hint: 'count',
       questions: [
         { id: 'b3-1', type: 'split', form: 'wood', container: 'split', total: 3, given: 1, answer: 2, drag: true, prompt: '3 块木，一个筐里放 1 块，另一个筐放几块？', doneSay: '对啦，3 可以分成 1 和 2。' },
@@ -267,7 +267,7 @@
       ]
     },
     {
-      id: 'B4', name: '10 的分与合', icon: '🔟', skill: '6–10 的分合；凑十对子',
+      id: 'B4', name: '10 的分与合', icon: '🔟', skill: '用十格图、成堆点子和数字分合式找还差几个；不用先会加减',
       hint: 'count',
       questions: [
         { id: 'b4-1', type: 'split', form: 'wood', container: 'split', total: 6, given: 2, answer: 4, drag: false, prompt: '6 块木，一个筐里放 2 块，另一个筐放几块？', doneSay: '对啦，6 可以分成 2 和 4。' },
@@ -281,7 +281,7 @@
       ]
     },
     {
-      id: 'B5', name: '10 以内加法', icon: '➕', skill: '把「合起来」写成加法算式；实物、点子、算式三样对应',
+      id: 'B5', name: '10 以内加法', icon: '➕', skill: '先把两堆木块或点子合起来数；答对后再把图和加法算式对上',
       hint: 'replay',
       questions: [
         { id: 'b5-1', type: 'add', form: 'wood', a: 3, b: 2, answer: 5, prompt: '桌上 3 块，又来 2 块，一共几块？' },
@@ -295,7 +295,7 @@
       ]
     },
     {
-      id: 'B6', name: '10 以内减法', icon: '➖', skill: '从总数里拿走，求还剩；写成减法算式',
+      id: 'B6', name: '10 以内减法', icon: '➖', skill: '先数剩下的木块或点子；答对后再把图和减法算式对上',
       hint: 'replay',
       questions: [
         { id: 'b6-1', type: 'sub', form: 'wood', a: 6, b: 2, answer: 4, prompt: '有 6 块木，拿走 2 块，还剩几块？' },
@@ -477,7 +477,7 @@
     opCompare: '想好了，就点下面的左边、右边，或者一样多。',
     opDrag: '把料拖进筐里，或者点一下料，把它放进筐里。也可以直接点下面的数字。',
     opSplit: '数一数，还差几个？想好了就点下面的数字。',
-    opCalc: '看实物、点子和算式。想好了，就点下面的数字填答案。',
+    opCalc: '看木块和点子，点一个数一个。想好了，就点下面的数字卡。答对后有算式。',
     opNext: '要继续，就点绿色的按钮。',
     pairPicked: '选好啦。再点另一边的一块，配成一对。',
     pairCanceled: '取消这一块啦，重新点一块吧。',

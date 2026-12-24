@@ -710,7 +710,7 @@
     if (stepId === 'B7') { goWorkList(); return; }
     const step = D.B_BY_ID[stepId];
     const queue = L.stepQueue(S, stepId).map(function (q) { return q.id; });
-    show({ name: 'b-play', stepId: stepId, extId: null, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], wasLit: L.isStepLit(S, stepId) });
+    show({ name: 'b-play', stepId: stepId, extId: null, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, wasLit: L.isStepLit(S, stepId) });
     const q = step.questions.find(function (x) { return x.id === queue[0]; });
     sayWithOps(q.prompt, opsForB(q));
   }
@@ -719,7 +719,7 @@
     const ext = D.EXT_BY_ID[extId];
     const queue = L.extQueue(S, extId).map(function (q) { return q.id; });
     const wasLit = ext.questions.every(function (q) { return !!S.extSolved[q.id]; });
-    show({ name: 'b-play', stepId: null, extId: extId, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], wasLit: wasLit, extFrom: from === 'work-list' ? 'work-list' : 'home' });
+    show({ name: 'b-play', stepId: null, extId: extId, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, wasLit: wasLit, extFrom: from === 'work-list' ? 'work-list' : 'home' });
     const q = ext.questions.find(function (x) { return x.id === queue[0]; });
     Speech.saySeq([ext.say, q.prompt, opsForB(q)]);
   }
@@ -753,6 +753,53 @@
   }
   function sayWithOps(text, op) {
     if (op) Speech.saySeq([text, op]); else Speech.say(text);
+  }
+
+  /* 给还不认识很多数字的孩子：答案不铺 0–11 一整排，只给 3–4 张卡；
+   * 每张卡同时有数字和对应数量的点点，可以数点点来选。 */
+  function bAnswerValue(q) {
+    return Number(q.type === 'count' ? q.count : q.answer);
+  }
+  function numberChoiceValues(seed, answer, max, preferred) {
+    const ans = Number(answer);
+    const top = Math.max(ans, Number(max) || 10);
+    const count = top <= 2 ? top + 1 : 4;
+    const picked = [];
+    function add(n) {
+      n = Number(n);
+      if (!Number.isFinite(n) || n < 0 || n > top || n === ans || picked.indexOf(n) >= 0) return;
+      picked.push(n);
+    }
+    (preferred || []).forEach(add);
+    for (let d = 1; picked.length < count - 1 && d <= top; d++) {
+      add(ans - d);
+      if (picked.length < count - 1) add(ans + d);
+    }
+    for (let n = 0; picked.length < count - 1 && n <= top; n++) add(n);
+    const out = picked.slice(0, count - 1).concat(ans).sort(function (a, b) { return a - b; });
+    /* 确定性轻微轮换，避免正确答案总是同一个位置；顺序按数量大小仍然一眼可比。 */
+    const rnd = D.mulberry32(D.hashStr('choices-v2:' + seed));
+    if (out.length > 2 && rnd() < 0.5) out.reverse();
+    return out;
+  }
+  function bNumberChoices(q) {
+    const ans = bAnswerValue(q);
+    let max = 10;
+    let preferred = [];
+    if (q.type === 'split') { max = q.total; preferred = [q.given]; }
+    else if (q.type === 'add') { preferred = [q.a, q.b]; }
+    else if (q.type === 'sub') { preferred = [q.a, q.b]; }
+    else if (q.type === 'moreless') { preferred = [q.left, q.right]; }
+    return numberChoiceValues(q.id, ans, max, preferred);
+  }
+  function choiceTileHtml(n, act) {
+    const pips = n > 0
+      ? Array.from({ length: n }).map(function () { return '<i></i>'; }).join('')
+      : '<i class="choice-empty"></i>';
+    return '<button type="button" class="num-tile choice-tile" data-act="' + act + '" data-val="' + n + '" aria-label="' + L.numWord(n) + '">'
+      + '<span class="choice-num" aria-hidden="true">' + n + '</span>'
+      + '<span class="choice-pips' + (n === 0 ? ' is-zero' : '') + '" aria-hidden="true">' + pips + '</span>'
+      + '</button>';
   }
 
   /* ------ B1 数一数 ------ */
@@ -831,19 +878,27 @@
     const form = q.form;
     const minN = Math.min(q.left, q.right);
     let leftDots = '', rightDots = '';
-    if (form === 'digit' && solved) {
-      for (let i = 0; i < q.left; i++) leftDots += '<span class="cmp-item dot' + (i >= minN ? ' extra' : '') + '" data-pair-item></span>';
-      for (let i = 0; i < q.right; i++) rightDots += '<span class="cmp-item dot' + (i >= minN ? ' extra' : '') + '" data-pair-item></span>';
+    if (form === 'digit') {
+      /* 认数字不是比较大小的门槛：数字下面始终摆出同样多的点子。
+       * 答对后再把多出来的那几粒点亮。 */
+      for (let i = 0; i < q.left; i++) leftDots += '<span class="cmp-item dot' + (solved && i >= minN ? ' extra' : '') + '" data-pair-item></span>';
+      for (let i = 0; i < q.right; i++) rightDots += '<span class="cmp-item dot' + (solved && i >= minN ? ' extra' : '') + '" data-pair-item></span>';
     }
     return '<div class="compare-wrap' + (solved ? ' is-answered' : '') + ' form-' + form + '">'
       + '<div class="cmp-cols">'
-      + '<div class="cmp-col" data-side="left"><span class="cmp-side-tag">左边</span><div class="cmp-items">' + cmpItemsHtml(form, q.left, minN, solved) + '</div>'
-      + (form === 'digit' && solved ? '<div class="cmp-dots">' + leftDots + '</div>' : '') + '</div>'
-      + '<div class="cmp-col" data-side="right"><span class="cmp-side-tag">右边</span><div class="cmp-items">' + cmpItemsHtml(form, q.right, minN, solved) + '</div>'
-      + (form === 'digit' && solved ? '<div class="cmp-dots">' + rightDots + '</div>' : '') + '</div>'
+      + '<div class="cmp-col" data-side="left"><span class="cmp-side-tag"><i aria-hidden="true">←</i><span>左边</span></span><div class="cmp-items">' + cmpItemsHtml(form, q.left, minN, solved) + '</div>'
+      + (form === 'digit' ? '<div class="cmp-dots">' + leftDots + '</div>' : '') + '</div>'
+      + '<div class="cmp-col" data-side="right"><span class="cmp-side-tag"><span>右边</span><i aria-hidden="true">→</i></span><div class="cmp-items">' + cmpItemsHtml(form, q.right, minN, solved) + '</div>'
+      + (form === 'digit' ? '<div class="cmp-dots">' + rightDots + '</div>' : '') + '</div>'
       + '</div>'
       + '<svg class="pair-lines" aria-hidden="true"></svg>'
       + '</div>';
+  }
+
+  function cmpChoiceHtml(val) {
+    if (val === 'left') return '<button type="button" class="opt cmp-opt cmp-opt-side" data-act="answer-b" data-val="left" aria-label="左边"><span class="cmp-opt-glyph" aria-hidden="true">←</span><span class="cmp-opt-label">左边</span></button>';
+    if (val === 'right') return '<button type="button" class="opt cmp-opt cmp-opt-side" data-act="answer-b" data-val="right" aria-label="右边"><span class="cmp-opt-glyph" aria-hidden="true">→</span><span class="cmp-opt-label">右边</span></button>';
+    return '<button type="button" class="opt cmp-opt cmp-opt-same" data-act="answer-b" data-val="same" aria-label="一样多"><span class="cmp-opt-glyph cmp-opt-eq" aria-hidden="true"><i></i><b>＝</b><i></i></span><span class="cmp-opt-label">一样多</span></button>';
   }
 
   /* ------ B3 / B4 分与合 ------ */
@@ -853,6 +908,15 @@
     return '<span class="split-token ' + form + '">' + inner + '</span>';
   }
 
+  function bondScaffoldHtml(q, solved) {
+    let known = '', missing = '';
+    for (let i = 0; i < q.given; i++) known += '<i class="sp-pip known" aria-hidden="true"></i>';
+    for (let i = 0; i < q.answer; i++) missing += '<i class="sp-pip missing" aria-hidden="true"></i>';
+    return '<div class="bond-visual' + (solved ? ' is-solved' : '') + '" aria-hidden="true">'
+      + '<div class="bond-visual-row"><span class="bond-group known">' + known + '</span><span class="bond-visual-plus">和</span><span class="bond-group missing">' + missing + '</span></div>'
+      + '<div class="bond-visual-caption">看图数一数：虚线里的点子有几个？</div></div>';
+  }
+
   function renderSplit(q, v, solved) {
     if (q.form === 'digit') {
       return '<div class="bond' + (solved ? ' is-solved' : '') + '">'
@@ -860,6 +924,7 @@
         + '<div class="bond-tree" aria-hidden="true"><i></i><i></i></div>'
         + '<div class="bond-parts"><div class="bond-part">' + q.given + '</div><div class="bond-part unknown' + (solved ? ' filled' : '') + '">' + (solved ? q.answer : '?') + '</div></div>'
         + '<div class="bond-caption">分成</div>'
+        + bondScaffoldHtml(q, solved)
         + '</div>';
     }
     if (q.container === 'frame') {
@@ -903,42 +968,63 @@
       + '</div>';
   }
 
-  /* ------ B5 / B6 加法 · 减法：实物、点子、算式三样同屏 ------ */
+  /* ------ B5 / B6 加法 · 减法 ------
+   * 先看图数数：木块题摆木块，点子和数字题摆感官更清楚的彩色点子。
+   * 没答对前不把算式摆在眼前，答对后才出现完整算式，把图和符号对上。
+   * 图中可以点的每一颗都带序号，点一下读一个数；「再数一遍」也数同一堆。 */
   function renderCalc(q, solved) {
     const isAdd = q.type === 'add';
     const opText = isAdd ? '＋' : '−';
-    let objA = '', objB = '', dotA = '', dotB = '';
+    const useWood = q.form === 'wood';
+    const taps = view.countTaps || [];
+    function badgeText(i) {
+      const k = solved ? -1 : taps.indexOf(i);
+      return k >= 0 ? '<span class="ct-badge">' + (k + 1) + '</span>' : '';
+    }
+    function isCounted(i) { return !solved && taps.indexOf(i) >= 0; }
+    function woodToken(i, variant, gone) {
+      const on = isCounted(i);
+      const cls = 'calc-token wood' + (variant ? ' ' + variant : '') + (gone ? ' gone' : '') + (on ? ' counted' : '');
+      const inner = '<span class="wood-glyph">木</span>' + badgeText(i);
+      if (!solved && !gone) return '<button type="button" class="' + cls + ' calc-countable" data-act="count-tap" data-idx="' + i + '" aria-label="木块">' + inner + '</button>';
+      return '<span class="' + cls + '">' + inner + '</span>';
+    }
+    function dotToken(i, color, gone) {
+      const on = isCounted(i);
+      const cls = 'calc-dot ' + color + (gone ? ' gone' : '') + (on ? ' counted' : '');
+      if (!solved && !gone) return '<button type="button" class="' + cls + ' calc-countable" data-act="count-tap" data-idx="' + i + '" aria-label="点子">' + badgeText(i) + '</button>';
+      return '<span class="' + cls + '">' + badgeText(i) + '</span>';
+    }
+    let body = '';
     if (isAdd) {
-      for (let i = 0; i < q.a; i++) objA += '<span class="calc-token wood"><span class="wood-glyph">木</span></span>';
-      for (let i = 0; i < q.b; i++) objB += '<span class="calc-token wood new"><span class="wood-glyph">木</span></span>';
-      for (let i = 0; i < q.a; i++) dotA += '<span class="calc-dot a"></span>';
-      for (let i = 0; i < q.b; i++) dotB += '<span class="calc-dot b"></span>';
+      let groupA = '', groupB = '';
+      for (let i = 0; i < q.a; i++) groupA += useWood ? woodToken(i, '', false) : dotToken(i, 'a', false);
+      for (let i = 0; i < q.b; i++) groupB += useWood ? woodToken(q.a + i, 'new', false) : dotToken(q.a + i, 'b', false);
+      body = '<div class="calc-group">' + groupA + '</div><span class="calc-op" aria-hidden="true">' + opText + '</span><div class="calc-group">' + groupB + '</div>';
     } else {
       for (let i = 0; i < q.a; i++) {
         const gone = i >= q.a - q.b;
-        objA += '<span class="calc-token wood' + (gone ? ' gone' : '') + '"><span class="wood-glyph">木</span></span>';
-        dotA += '<span class="calc-dot a' + (gone ? ' gone' : '') + '"></span>';
+        body += useWood ? woodToken(i, '', gone) : dotToken(i, 'a', gone);
       }
+      body += '<span class="calc-take-tag">拿走 ' + q.b + (useWood ? ' 块' : ' 个') + '</span>';
     }
-    const objectsRow = isAdd
-      ? '<div class="calc-group">' + objA + '</div><span class="calc-op">' + opText + '</span><div class="calc-group">' + objB + '</div>'
-      : '<div class="calc-group">' + objA + '</div><span class="calc-take-tag">拿走 ' + q.b + ' 块</span>';
-    const dotsRow = isAdd
-      ? '<div class="calc-group">' + dotA + '</div><span class="calc-op">' + opText + '</span><div class="calc-group">' + dotB + '</div>'
-      : '<div class="calc-group">' + dotA + '</div><span class="calc-take-tag">拿走 ' + q.b + ' 个</span>';
-    const eq = '<span class="eq-num">' + q.a + '</span><span class="eq-op">' + opText + '</span><span class="eq-num">' + q.b + '</span><span class="eq-op">＝</span>'
-      + '<span class="eq-blank' + (solved ? ' filled' : '') + '">' + (solved ? q.answer : '?') + '</span>';
+    let equation = '';
+    if (solved) {
+      equation = '<div class="calc-row equation"><div class="row-body">'
+        + '<span class="eq-num">' + q.a + '</span><span class="eq-op">' + opText + '</span><span class="eq-num">' + q.b + '</span><span class="eq-op">＝</span>'
+        + '<span class="eq-blank filled">' + q.answer + '</span></div></div>';
+    }
     return '<div class="calc-card lead-' + q.form + (solved ? ' is-solved' : '') + '">'
-      + '<div class="calc-row objects"><span class="row-tag">实物</span><div class="row-body">' + objectsRow + '</div></div>'
-      + '<div class="calc-row dots"><span class="row-tag">点子</span><div class="row-body">' + dotsRow + '</div></div>'
-      + '<div class="calc-row equation"><div class="row-body">' + eq + '</div></div>'
+      + '<div class="calc-row main ' + (useWood ? 'objects' : 'dots') + '"><span class="row-tag">' + (useWood ? '木块' : '点子') + '</span><div class="row-body">' + body + '</div></div>'
+      + (solved
+        ? equation
+        : '<div class="calc-helper">用手指点一点图上的木块或点子，点一个数一个。答对后会在这里出现算式。</div>')
       + '</div>';
   }
 
   /* ------ B7 拓展：多几块 · 少几块 ------ */
   function renderMoreLess(q, solved) {
-    if (q.form === 'digit') return renderCompare(q, solved);
-    return renderCompare(q, solved);
+    return renderCompare(q, solved || !!view.showPairs);
   }
 
   function renderBPlay() {
@@ -969,19 +1055,16 @@
     } else if (q.type === 'compare') {
       answerArea = '<div class="options-title">哪边？选一选</div>'
         + '<div class="cmp-options">'
-        + '<button class="opt cmp-opt" data-act="answer-b" data-val="left">左边</button>'
-        + '<button class="opt cmp-opt" data-act="answer-b" data-val="right">右边</button>'
-        + '<button class="opt cmp-opt wide" data-act="answer-b" data-val="same">一样多</button>'
+        + cmpChoiceHtml('left') + cmpChoiceHtml('right') + cmpChoiceHtml('same')
         + '</div>';
     } else {
-      answerArea = '<div class="options-title">点数字块</div><div class="num-pad">'
-        + Array.from({ length: 11 }).map(function (_, n) {
-          return '<button class="num-tile" data-act="answer-b" data-val="' + n + '">' + n + '</button>';
-        }).join('') + '</div>';
+      const opts = bNumberChoices(q);
+      answerArea = '<div class="options-title">数一数，选数字卡</div><div class="num-pad choice-pad" style="--choice-cols:' + opts.length + '">'
+        + opts.map(function (n) { return choiceTileHtml(n, 'answer-b'); }).join('') + '</div>';
     }
 
     const hintCount = !view.extId && !solved && canCountB(q);
-    const hintLabel = hintCount ? '再数一遍' : '再听一遍';
+    const hintLabel = q.type === 'moreless' ? '配一配，找多几块' : (hintCount ? '再数一遍' : '再听一遍');
 
     return '<div class="screen bplay-screen">'
       + topbar(title, view.extId && view.extFrom === 'work-list' ? 'nav-worklist' : 'nav-home', { say: false })
@@ -990,7 +1073,7 @@
       + promptCard(q.prompt)
       + '<div class="visual-card b-visual t-' + q.type + (solved ? ' is-solved' : '') + '">' + visual
       + (view.extId ? '' : (!solved ? '<button class="hint-btn" data-act="b-hint">' + ICON.replay + ' ' + hintLabel + '</button>' : ''))
-      + (view.extId ? '<button class="hint-btn" data-act="b-hint">' + ICON.replay + ' 再听一遍</button>' : '')
+      + (view.extId ? '<button class="hint-btn" data-act="b-hint">' + ICON.replay + ' ' + (q.type === 'moreless' ? '配一配，找多几块' : (canCountB(q) ? '再数一遍' : '再听一遍')) + '</button>' : '')
       + '</div>'
       + '<div class="answer-area">' + answerArea + '</div>'
       + '</main></div>';
@@ -1131,8 +1214,9 @@
 
   function renderWorkTaskAnswer(wo, task) {
     if (task.kind === 'number') {
-      return '<div class="options-title">点数字块</div><div class="num-pad">'
-        + Array.from({ length: 11 }).map(function (_, n) { return '<button class="num-tile" data-act="answer-work" data-val="' + n + '">' + n + '</button>'; }).join('')
+      const opts = numberChoiceValues('work:' + task.id, task.answer, 6, []);
+      return '<div class="options-title">数一数，选数字卡</div><div class="num-pad choice-pad" style="--choice-cols:' + opts.length + '">'
+        + opts.map(function (n) { return choiceTileHtml(n, 'answer-work'); }).join('')
         + '</div>';
     }
     if (task.kind === 'char') {
@@ -1141,7 +1225,8 @@
       }).join('') + '</div>';
     }
     return '<div class="options-title">选一选</div><div class="opt-grid word-opts">' + task.options.map(function (o) {
-      return '<button class="opt word-opt" data-act="answer-work" data-val="' + esc(o) + '">' + o + '</button>';
+      if (o === '一样多') return '<button type="button" class="opt word-opt choice-eq-opt" data-act="answer-work" data-val="一样多" aria-label="一样多"><span class="choice-eq-glyph" aria-hidden="true">＝</span><span>一样多</span></button>';
+      return '<button type="button" class="opt word-opt" data-act="answer-work" data-val="' + esc(o) + '">' + o + '</button>';
     }).join('') + '</div>';
   }
 
@@ -2116,7 +2201,7 @@
   function afterRender() {
     if (view.name === 'b-play') {
       const q = currentBQuestion();
-      if (q && view.solved && (q.type === 'compare' || q.type === 'moreless')) drawPairLines();
+      if (q && ((q.type === 'compare' && view.solved) || (q.type === 'moreless' && (view.solved || view.showPairs)))) drawPairLines();
     } else if (view.name === 'work-play' && view.phase === 'hands' && view.woid === 'w6') {
       drawPairLines();
     }
@@ -2463,7 +2548,7 @@
           const q = view.name === 'a-play' ? D.A_BY_ID[view.qid] : currentBQuestion();
           if (!q) break;
           if (view.name === 'a-play' && q.kind !== 'count') break;
-          if (view.name === 'b-play' && q.type !== 'count') break;
+          if (view.name === 'b-play' && q.type !== 'count' && q.type !== 'add' && q.type !== 'sub') break;
           view.countTaps = view.countTaps || [];
           if (view.countTaps.indexOf(idx) >= 0) break;
           view.countTaps.push(idx);
@@ -2491,6 +2576,7 @@
             view.wrong = 0;
             view.countTaps = [];
             view.place = [];
+            view.showPairs = false;
             render();
             SFX.tap();
             const nq = currentBQuestion();
@@ -2663,8 +2749,10 @@
   function canCountB(q) {
     if (!q) return false;
     if (q.type === 'count') return true;
-    if (q.type === 'compare') return q.form !== 'digit';
-    if (q.type === 'split') return q.form !== 'digit' && (q.container === 'frame' || q.container === 'split');
+    if (q.type === 'compare') return true;
+    if (q.type === 'split') return true;
+    if (q.type === 'add' || q.type === 'sub') return true;
+    if (q.type === 'moreless') return q.form !== 'digit';
     return false;
   }
   function startTokenHint(text, tokens, labels) {
@@ -2704,6 +2792,8 @@
       if (canCountB(q)) {
         if (q.type === 'compare') { startCompareHint(q); return; }
         if (q.type === 'split') { startSplitHint(q); return; }
+        if (q.type === 'add' || q.type === 'sub') { startCalcHint(q); return; }
+        if (q.type === 'moreless') { startMoreLessHint(q); return; }
       }
       Speech.say(q.prompt);
     }
@@ -2722,11 +2812,27 @@
     clearHint();
     render();
     let tokens;
-    if (q.container === 'frame') tokens = $all('.visual-card .tf-cell.empty');
+    if (q.form === 'digit') tokens = $all('.visual-card .bond-visual .bond-group.missing .sp-pip');
+    else if (q.container === 'frame') tokens = $all('.visual-card .tf-cell.empty');
     else tokens = $all('.visual-card .split-tray .split-token');
     if (!tokens.length) { Speech.say(q.prompt); return; }
     // 空格子 / 托盘里剩下的料：点一个数一个
     startTokenHint(q.prompt, tokens, tokens.map(function (_, i) { return i + 1; }));
+  }
+  function startCalcHint(q) {
+    clearHint();
+    view.countTaps = [];
+    render();
+    const tokens = $all('.visual-card .calc-row.main .calc-countable');
+    if (!tokens.length) { Speech.say(q.prompt); return; }
+    startTokenHint(q.prompt, tokens, tokens.map(function (_, i) { return i + 1; }));
+  }
+  function startMoreLessHint(q) {
+    clearHint();
+    view.showPairs = true;
+    render();
+    SFX.tap();
+    Speech.say(q.prompt);
   }
   function startCountHint(q, scopeSel, isA) {
     clearHint();
@@ -2748,9 +2854,27 @@
   function woHintModel(wo) {
     const rep = function (item, n) { return Array.from({ length: n }, function () { return item; }); };
     if (view.phase === 'task') {
-      if (wo.id === 'w1') return { groups: [{ items: rep('木', 3) }], caption: '要拼成森，一共需要几块木？一块一块数一数。' };
-      if (wo.id === 'w2') return { groups: [{ items: rep('日', 6) }], caption: '数一数，一共有几块日料？' };
-      if (wo.id === 'w3') return { groups: [{ items: rep('木', 4) }], caption: '两张台子各拼一个林，一共要几块木？' };
+      if (wo.id === 'w1') {
+        return {
+          groups: [
+            { label: '已经送来（先不数）', items: rep('木', wo.hands.have).map(function (t) { return { t: t, removed: true }; }) },
+            { label: '还差的空位', items: rep('?', wo.hands.total - wo.hands.have) }
+          ],
+          caption: '已经送来的木块划掉了，数一数还差几个空位？'
+        };
+      }
+      if (wo.id === 'w2') {
+        return {
+          groups: [1, 2].map(function (n) { return { label: '装配台 ' + n + '（一样多）', items: rep('日', wo.hands.each) }; }),
+          caption: '6 块日料平均分给两张装配台，每张分到几块？数一数一张台子。'
+        };
+      }
+      if (wo.id === 'w3') {
+        return {
+          groups: [1, 2].map(function (n) { return { label: '装配台 ' + n, items: rep('木', wo.hands.each) }; }),
+          caption: '每张台子拼一个林，要用 2 块木。数一数两张台子一共要几块？'
+        };
+      }
       if (wo.id === 'w4') {
         if (view.ti === 0) return { groups: [{ items: rep('人', 2) }], caption: '两个人合起来，是哪个字？' };
         return { groups: [{ items: rep('人', 3) }], caption: view.ti === 1 ? '原来有两个人，再来一个人，一共几个人？' : '数一数，一共有几个人？' };

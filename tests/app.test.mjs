@@ -676,20 +676,55 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
         } else if (q.type === 'compare') {
           assert.equal(app.querySelectorAll('[data-act="answer-b"]').length, 3);
           assert.ok(app.querySelector('.cmp-cols'));
+          assert.deepEqual(Array.from(app.querySelectorAll('.cmp-opt-glyph')).map((x) => x.textContent.trim()), ['←', '→', '＝'], q.id + ' 三个答案要能用箭头、等号看懂，不靠认字');
+          assert.ok(app.querySelector('.cmp-opt-eq'), q.id + ' 一样多要有两个点子加等号的图形');
+          if (q.form === 'digit') {
+            assert.equal(app.querySelectorAll('.cmp-dots .cmp-item').length, q.left + q.right, q.id + ' 数字比较也必须同时摆出点子');
+            assert.equal(app.querySelectorAll('.cmp-dots .cmp-item.extra').length, 0, q.id + ' 没答对前不替孩子圈出多出来的');
+          }
         } else if (q.type === 'split') {
-          if (q.form === 'digit') assert.ok(app.querySelector('.bond-whole'), q.id + ' 分合式');
+          if (q.form === 'digit') {
+            assert.ok(app.querySelector('.bond-whole'), q.id + ' 分合式');
+            assert.equal(app.querySelectorAll('.bond-visual .sp-pip').length, q.total, q.id + ' 分合式要配上同样多的可数点子');
+            assert.equal(app.querySelectorAll('.bond-visual .bond-group.known .sp-pip').length, q.given, q.id + ' 已知部分点数');
+            assert.equal(app.querySelectorAll('.bond-visual .bond-group.missing .sp-pip').length, q.answer, q.id + ' 未知部分也摆出可数点位，不要求先会算');
+          }
           else if (q.container === 'frame') assert.equal(app.querySelectorAll('.tenframe-big .tf-cell').length, 10, q.id);
           else assert.ok(app.querySelector('.basket.drop'), q.id);
         } else if (q.type === 'add' || q.type === 'sub') {
-          assert.ok(app.querySelector('.calc-row.objects') && app.querySelector('.calc-row.dots') && app.querySelector('.calc-row.equation'), q.id + ' 实物/点子/算式三行');
+          assert.ok(app.querySelector('.calc-row.main'), q.id + ' 要先摆出能点数的图');
+          assert.equal(app.querySelector('.calc-row.equation'), null, q.id + ' 还没答对时不把算式直接摆在孩子面前');
+          assert.ok(app.querySelector('.calc-helper').textContent.includes('答对后会在这里出现算式'));
           const expectRow = q.type === 'add' ? (q.a + q.b) : q.a;
-          assert.equal(app.querySelectorAll('.calc-row.objects .calc-token').length, q.type === 'add' ? (q.a + q.b) : q.a, q.id);
-          assert.equal(app.querySelectorAll('.calc-row.objects .calc-token.gone').length, q.type === 'add' ? 0 : q.b, q.id);
-          assert.equal(app.querySelectorAll('.calc-row.dots .calc-dot').length, q.type === 'add' ? (q.a + q.b) : q.a, q.id);
+          const expectCountable = q.type === 'add' ? (q.a + q.b) : q.answer;
+          if (q.form === 'wood') {
+            assert.ok(app.querySelector('.calc-row.main.objects'));
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-token').length, expectRow, q.id + ' 木块数量');
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-token.gone').length, q.type === 'add' ? 0 : q.b, q.id);
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-dot').length, 0, q.id);
+          } else {
+            assert.ok(app.querySelector('.calc-row.main.dots'));
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-dot').length, expectRow, q.id + ' 点子和数字题要用彩色点子替代实物');
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-dot.gone').length, q.type === 'add' ? 0 : q.b, q.id);
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-token').length, 0, q.id);
+          }
+          assert.equal(app.querySelectorAll('.calc-row.main .calc-countable').length, expectCountable, q.id + ' 只有结果中可数的颗数能点，拿走的不能点');
           assert.equal(expectRow > 0, true);
         }
-        // “再数一遍”：比较 / 分料 / 十格图都要真的把料摆出来、逐个数给孩子看
-        if (!Z.getView().solved && (q.id === 'b2-1' || q.id === 'b3-1' || q.id === 'b4-2')) {
+        if (q.type !== 'compare') {
+          const tiles = env.acts('answer-b');
+          const wantChoices = q.type === 'split' && q.total === 2 ? 3 : 4;
+          assert.equal(tiles.length, wantChoices, q.id + ' 只给少量带点点的数字卡，不铺 0–10 一整排');
+          assert.ok(tiles.every((b) => b.classList.contains('choice-tile')), q.id + ' 应是带点点的选项卡');
+          for (const b of tiles) {
+            const n = Number(b.getAttribute('data-val'));
+            assert.equal(b.querySelector('.choice-num').textContent, String(n), q.id + ' 数字卡上的数字');
+            assert.equal(b.querySelectorAll('.choice-pips i:not(.choice-empty)').length, n, q.id + ' 数字卡上的点点数应等于数字 ' + n);
+          }
+          assert.ok(tiles.some((b) => b.getAttribute('data-val') === String(answerOfB(q))), q.id + ' 正确答案应在选项里');
+        }
+        // “再数一遍”：比较 / 分料 / 十格图 / 加减图都要真的把料摆出来、逐个数给孩子看
+        if (!Z.getView().solved && (q.id === 'b2-1' || q.id === 'b3-1' || q.id === 'b4-2' || q.id === 'b5-1' || q.id === 'b6-1')) {
           const hb = env.one('b-hint');
           assert.ok(hb.textContent.includes('再数一遍'), q.id + ' 应能摆料重数');
           hb.click();
@@ -704,19 +739,31 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
             await sleep(900);
             assert.equal(app.querySelectorAll('.visual-card .split-tray .split-token.counted').length, 1);
             assert.equal(app.querySelector('.visual-card .split-tray .split-token .ct-badge').textContent, '1');
-          } else {
+          } else if (q.id === 'b4-2') {
             assert.equal(app.querySelectorAll('.visual-card .tf-cell.empty').length, 9, 'b4-2 应有 9 个空格待数');
             await sleep(900);
             assert.equal(app.querySelectorAll('.visual-card .tf-cell.empty.counted').length, 1);
             assert.equal(app.querySelector('.visual-card .tf-cell.empty .ct-badge').textContent, '1');
+          } else if (q.id === 'b5-1') {
+            assert.equal(app.querySelectorAll('.visual-card .calc-countable').length, 5, 'b5-1 两堆合起来一共 5 块可数的木块');
+            await sleep(900);
+            assert.equal(app.querySelectorAll('.visual-card .calc-countable.counted').length, 1);
+            assert.equal(app.querySelector('.visual-card .calc-countable .ct-badge').textContent, '1');
+            assert.deepEqual(Array.from(Z.getView().countTaps), [], '自动数数不冒充孩子自己点了');
+          } else {
+            assert.equal(app.querySelectorAll('.visual-card .calc-countable').length, 4, 'b6-1 只数剩下的 4 块，拿走的 2 块不在可数列表');
+            await sleep(900);
+            assert.equal(app.querySelectorAll('.visual-card .calc-countable.counted').length, 1);
+            assert.equal(app.querySelector('.visual-card .calc-countable .ct-badge').textContent, '1');
           }
         }
         if (q.id === 'b3-7') {
           const hb = env.one('b-hint');
-          assert.ok(hb.textContent.includes('再听一遍'), 'b3-7 是数字分合式，只重听');
+          assert.ok(hb.textContent.includes('再数一遍'), 'b3-7 数字分合式也配了可数的点子帮手');
           hb.click();
-          await sleep(40);
-          assert.equal(app.querySelectorAll('.visual-card .counted').length, 0, '数字题不应把答案亮出来');
+          await sleep(900);
+          assert.equal(app.querySelectorAll('.visual-card .bond-group.missing .sp-pip.counted').length, 1, 'b3-7 先点亮未知部分的第一颗点子');
+          assert.equal(app.querySelector('.visual-card .bond-group.missing .sp-pip .ct-badge').textContent, '1');
         }
         // B1 第一题：先点一个错数字
         if (q.id === 'b1-1') {
@@ -736,6 +783,15 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
           assert.equal(app.querySelectorAll('.visual-card .count-token')[0].classList.contains('counted'), true);
           assert.equal(app.querySelector('.visual-card .count-token .ct-badge').textContent, '1');
           assert.equal(Z.getView().countTaps.length, 1);
+          Z.spoken.length = 0;
+        }
+        if (q.id === 'b5-2') {
+          Z.spoken.length = 0;
+          const tok = app.querySelector('.visual-card .calc-token.calc-countable');
+          tok.click();
+          assert.equal(app.querySelectorAll('.visual-card .calc-token.calc-countable.counted').length, 1, '进位前的图也能一颗一颗点着数');
+          assert.equal(app.querySelector('.visual-card .calc-token.calc-countable .ct-badge').textContent, '1');
+          assert.ok(Z.spoken.includes('一'), '点一颗应读一个数');
           Z.spoken.length = 0;
         }
         // B3 第一题（拖点入筐）：点第一个可拖的点子 → 入筐；B4 第二题是非拖拽
@@ -759,9 +815,9 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
           assert.equal(Z.getView().place.length, q.answer, q.id + ' place 数量应等于答案');
           assert.equal(app.querySelectorAll('.visual-card .drag-token').length, 0, q.id + ' 全部入筐后不剩可拖的点子');
         } else if (q.type === 'split' && q.form !== 'digit' && q.container !== 'frame') {
-          // B4：没有可拖按钮，只有数字键盘
+          // B4：没有可拖按钮，只从带点点提示的少量数字卡里选
           assert.equal(app.querySelectorAll('.visual-card .drag-token').length, 0, q.id + ' 不应再是可拖题');
-          assert.equal(app.querySelectorAll('.num-tile').length, 11);
+          assert.equal(app.querySelectorAll('.choice-tile').length, 4);
         }
         // 数一数：把没点过的实物逐一点一遍（会亮序号），再选数字
         if (q.type === 'count') {
@@ -784,6 +840,16 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
             assert.equal(app.querySelectorAll('.visual-card .split-token').length, q.total, q.id + ' 两个筐合计应正好 ' + q.total + ' 块，不重复');
             assert.equal(app.querySelectorAll('.visual-card .split-tray').length, 0, q.id + ' 答对后托盘收起，料不重复摆');
           }
+        }
+        if (q.type === 'split' && q.form === 'digit') {
+          assert.ok(app.querySelector('.bond-visual.is-solved'), q.id + ' 答对后图示网格也要亮起');
+          assert.equal(app.querySelector('.bond-part.filled').textContent, String(q.answer));
+        }
+        if (q.type === 'add' || q.type === 'sub') {
+          assert.ok(app.querySelector('.calc-row.equation'), q.id + ' 答对后才把完整算式总结出来');
+          assert.equal(app.querySelector('.calc-row.equation .eq-blank.filled').textContent, String(q.answer), q.id + ' 算式应填上正确答案');
+          assert.equal(app.querySelectorAll('.calc-row.main .calc-countable').length, 0, q.id + ' 答对后图只做回顾，不再当按钮点');
+          assert.deepEqual(Array.from(app.querySelectorAll('.calc-row.equation .eq-op')).map((x) => x.textContent), [q.type === 'add' ? '＋' : '−', '＝']);
         }
         const nextBtn = env.one('b-next');
         assert.ok(nextBtn.textContent.includes(i === 7 ? '完成这一阶' : '下一题'));
@@ -880,7 +946,13 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
         assert.equal(env.view().ti, ti, wo.id + ' task ' + ti);
         assert.ok(env.text().includes(task.prompt), task.id + ' 题面');
         assert.ok(Z.spoken.includes(task.prompt), task.id + ' 应自动读题');
-        assert.equal(env.acts('answer-work').length, task.kind === 'number' ? 11 : task.options.length, task.id + ' 作答区');
+        assert.equal(env.acts('answer-work').length, task.kind === 'number' ? 4 : task.options.length, task.id + ' 作答区只给 4 张带点点的数字卡或原选项');
+        if (task.kind === 'number') {
+          const workTiles = env.acts('answer-work');
+          assert.ok(workTiles.every((b) => b.classList.contains('choice-tile')));
+          assert.ok(workTiles.some((b) => b.getAttribute('data-val') === String(task.answer)), task.id + ' 正确答案应在四张数字卡里');
+          for (const b of workTiles) assert.equal(b.querySelectorAll('.choice-pips i:not(.choice-empty)').length, Number(b.getAttribute('data-val')), task.id + ' 数字卡带对应点数');
+        }
         assert.ok(app.querySelector('.visual-card.wo-visual'), task.id + ' 应有蓝图');
         // “再数一遍”：每张小问都能在屏幕把料摆出来，拆掉的料要划掉
         const taskHint = env.one('wo-hint');
@@ -890,13 +962,17 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
         assert.ok(hintPanel, task.id + ' 再数一遍应摆出料');
         const hintTokens = app.querySelectorAll('.wo-hint-panel .wo-hint-token[data-hint-label]');
         assert.ok(hintTokens.length > 0, task.id + ' 摆出的料应有可数序号');
-        assert.equal(app.querySelectorAll('.wo-hint-panel .wo-hint-token.is-removed').length, task.id === 'w5-t1' ? 1 : 0, task.id + ' 拆下的料要划掉');
+        assert.equal(app.querySelectorAll('.wo-hint-panel .wo-hint-token.is-removed').length, task.id === 'w5-t1' || task.id === 'w1-t1' ? 1 : 0, task.id + ' 已有的料或拆下的料要划掉，不混进要数的部分');
         if (task.id === 'w1-t1') {
-          assert.equal(hintTokens.length, 3, 'w1-t1 应摆出要拼成森的三块木料');
+          assert.equal(hintTokens.length, 2, 'w1-t1 只数还没送来的两个空位；已经送来的一块划掉');
           await sleep(900);
-          assert.equal(app.querySelectorAll('.wo-hint-panel .wo-hint-token.counted').length, 1, '先点亮第一块');
+          assert.equal(app.querySelectorAll('.wo-hint-panel .wo-hint-token.counted').length, 1, '先点亮还差的第一个空位');
           assert.equal(app.querySelector('.wo-hint-panel .wo-hint-token .ct-badge').textContent, '1');
           assert.ok(Z.spoken.includes('一'), '点数的同时应读出数字');
+        }
+        if (task.id === 'w2-t1') {
+          const equalRows = Array.from(app.querySelectorAll('.wo-hint-panel .wo-hint-group')).map((g) => g.querySelectorAll('.wo-hint-token[data-hint-label]').length);
+          assert.deepEqual(equalRows, [3, 3], 'w2 再数一遍应直接摆出两张一样多的装配台，每台 3 块，不要求孩子先会除法');
         }
         // 第一张第一问先答错
         if (task.id === 'w1-t1') {
@@ -1092,6 +1168,24 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
         else if (q.type === 'add' || q.type === 'sub') assert.ok(app.querySelector('.calc-card.lead-digit'), q.id);
         else if (q.type === 'split') assert.ok(app.querySelector('.bond-whole'), q.id);
         assert.equal(app.querySelectorAll('.hint-btn').length, 1, q.id + ' 拓展题也有再听一遍');
+        const extHint = env.one('b-hint');
+        if (ext.id === 'ext-moreless') {
+          assert.ok(extHint.textContent.includes('配一配，找多几块'), q.id + ' 选做比较题也有一一配对的图示帮手');
+          if (q.id === 'ext-ml-1') {
+            extHint.click();
+            assert.ok(app.querySelector('.compare-wrap.is-answered'), '配一配后应把两边一一对齐');
+            assert.equal(app.querySelectorAll('.compare-wrap .cmp-item.extra').length, 1, '配完剩下的 1 块就是多出来的答案');
+          }
+        } else {
+          assert.ok(extHint.textContent.includes('再数一遍'), q.id + ' 选做凑十题不靠背口诀，可以数点子');
+          if (q.id === 'ext-ten-1') {
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-countable').length, 10, '8 加 2 要把两堆共 10 个点子都摆出来');
+            extHint.click();
+            await sleep(900);
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-countable.counted').length, 1, '选做凑十也逐颗点数');
+            assert.equal(app.querySelector('.calc-row.main .calc-countable .ct-badge').textContent, '1');
+          }
+        }
         env.one('answer-b', { 'data-val': answerOfB(q) }).click();
         assert.equal(Z.getView().solved, true, q.id + ' 应判对');
         assert.equal(env.state().extSolved[q.id], true, q.id + ' 应记入 extSolved');
