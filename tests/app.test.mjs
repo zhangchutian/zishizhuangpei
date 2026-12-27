@@ -27,8 +27,8 @@ const { JSDOM, VirtualConsole } = loadJsdom();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // B 线“数一数”题的正确答案在 count 字段，其余题在 answer 字段
 const answerOfB = (q) => (q.type === 'count' ? q.count : q.answer);
-// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈和分组开场白，共 324 条（唯一文本）
-const VOICE_COUNT = 324;
+// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈、分组开场白和加法交换提示，共 326 条（唯一文本）
+const VOICE_COUNT = 326;
 
 /* ------------------------------------------------------------------ */
 /* 测试小工具：每个用例一个独立的 jsdom 窗口                              */
@@ -204,7 +204,15 @@ test('数据与规则层：内容完整、解锁/亮灯规则、队列与存档'
       assert.ok(!ids.has(t.id), '重复 id ' + t.id); ids.add(t.id);
       if (t.kind !== 'number') assert.ok(t.options.includes(t.answer), '工单选项缺答案: ' + t.id);
     }
+    // B5 加法按“交换对子”相邻编排：先让孩子看见 1+2，再马上对比 2+1，后面还有 5 和 7 的两组。
+    const b5 = D.B_BY_ID.B5.questions;
+    assert.deepEqual(Array.from(b5, (q) => [q.a, q.b]), [[1, 2], [2, 1], [3, 2], [2, 3], [3, 4], [4, 3], [5, 5], [7, 2]], 'B5 应由相邻的交换对子和同数相加组成');
+    for (const q of b5) assert.equal(q.answer, q.a + q.b, q.id + ' 加法答案应是两部分合起来的数');
+    assert.equal(b5[0].prompt, '1 块木和 2 块木，合起来一共几块？');
+    assert.equal(b5[1].prompt, '2 块木和 1 块木，合起来一共几块？');
+    assert.ok(b5.every((q) => !/左边|右边/.test(q.prompt)), 'B5 题面不绑左右位置，换一换后原来的题面仍然成立');
     assert.ok(D.LINES.opChoose && D.LINES.opNumber && D.LINES.opWorkChar && D.LINES.opCount && D.LINES.opCompare && D.LINES.opDrag && D.LINES.opSplit && D.LINES.opCalc && D.LINES.opNext && D.LINES.pairReady, '操作提示和下一步语音都应有文案');
+    assert.equal(D.LINES.addSwap, '两堆换一换，合起来还是一样多。', '要有一句专门讲清交换位置不改变总数的语音');
     assert.ok(D.WO_BY_ID.w6.hands.say.includes('先点品的一块，再点明的一块'), 'W6 动手前先教孩子怎么配对');
     assert.ok(!/自动.*配对|多出来的 口 在这里/.test(D.WO_BY_ID.w6.hands.say), 'W6 不再替孩子指认多出来的那块');
 
@@ -745,7 +753,7 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
             assert.equal(app.querySelectorAll('.visual-card .tf-cell.empty.counted').length, 1);
             assert.equal(app.querySelector('.visual-card .tf-cell.empty .ct-badge').textContent, '1');
           } else if (q.id === 'b5-1') {
-            assert.equal(app.querySelectorAll('.visual-card .calc-countable').length, 5, 'b5-1 两堆合起来一共 5 块可数的木块');
+            assert.equal(app.querySelectorAll('.visual-card .calc-countable').length, 3, 'b5-1 1 块和 2 块合起来一共 3 块可数的木块');
             await sleep(900);
             assert.equal(app.querySelectorAll('.visual-card .calc-countable.counted').length, 1);
             assert.equal(app.querySelector('.visual-card .calc-countable .ct-badge').textContent, '1');
@@ -793,6 +801,35 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
           assert.equal(app.querySelector('.visual-card .calc-token.calc-countable .ct-badge').textContent, '1');
           assert.ok(Z.spoken.includes('一'), '点一颗应读一个数');
           Z.spoken.length = 0;
+        }
+        if (q.type === 'add') {
+          const swapBtn = app.querySelector('.calc-swap-btn');
+          if (q.a === q.b) {
+            assert.equal(swapBtn, null, q.id + ' 两堆一样多时换位置没有变化，不显示多余按钮');
+          } else {
+            assert.ok(swapBtn && swapBtn.getAttribute('data-act') === 'calc-swap', q.id + ' 两个部分不一样多时应能换一换');
+            assert.equal(swapBtn.querySelector('.calc-swap-glyph').textContent, '⇄');
+            assert.ok(app.querySelector('.calc-helper').textContent.includes('换一换'), q.id + ' 文字助手也提示可以换位置');
+          }
+          if (q.id === 'b5-1') {
+            assert.deepEqual(Array.from(app.querySelectorAll('.calc-row.main .calc-countable')).map((x) => x.getAttribute('data-idx')), ['0', '1', '2'], '1+2 初始从左到右是 1 块再 2 块');
+            assert.deepEqual(Array.from(app.querySelectorAll('.calc-row.main .calc-group')).map((x) => x.className), ['calc-group calc-group-from-a', 'calc-group calc-group-from-b']);
+            Z.spoken.length = 0;
+            swapBtn.click();
+            assert.equal(Z.getView().calcSwapped, true, '换一换应真正交换两堆位置');
+            assert.deepEqual(Array.from(Z.getView().countTaps), [], '换位置后从新的左边重新数');
+            assert.ok(Z.spoken.includes(D.LINES.addSwap), '换一换时应读出“合起来还是一样多”');
+            assert.deepEqual(Array.from(app.querySelectorAll('.calc-row.main .calc-group')).map((x) => x.className), ['calc-group calc-group-from-b', 'calc-group calc-group-from-a']);
+            assert.deepEqual(Array.from(app.querySelectorAll('.calc-row.main .calc-countable')).map((x) => x.getAttribute('data-idx')), ['1', '2', '0'], '原先的 2 块蓝木块到左边，1 块黄木块到右边，一颗没多一颗没少');
+            assert.equal(app.querySelectorAll('.calc-row.main .calc-countable').length, 3);
+            assert.equal(app.querySelector('.calc-row.equation'), null, '换完位置还没作答，仍不直接亮算式');
+            app.querySelectorAll('.calc-row.main .calc-countable')[0].click();
+            app.querySelectorAll('.calc-row.main .calc-countable')[1].click();
+            const counted = app.querySelectorAll('.calc-row.main .calc-countable.counted');
+            assert.equal(counted.length, 2);
+            assert.equal(counted[0].querySelector('.ct-badge').textContent, '1', '换位置后从新左边第一颗数起');
+            assert.equal(counted[1].querySelector('.ct-badge').textContent, '2');
+          }
         }
         // B3 第一题（拖点入筐）：点第一个可拖的点子 → 入筐；B4 第二题是非拖拽
         if (q.type === 'split' && q.drag) {
@@ -850,6 +887,23 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
           assert.equal(app.querySelector('.calc-row.equation .eq-blank.filled').textContent, String(q.answer), q.id + ' 算式应填上正确答案');
           assert.equal(app.querySelectorAll('.calc-row.main .calc-countable').length, 0, q.id + ' 答对后图只做回顾，不再当按钮点');
           assert.deepEqual(Array.from(app.querySelectorAll('.calc-row.equation .eq-op')).map((x) => x.textContent), [q.type === 'add' ? '＋' : '−', '＝']);
+          if (q.type === 'add') {
+            const wasSwapped = !!Z.getView().calcSwapped;
+            const first = wasSwapped ? q.b : q.a;
+            const second = wasSwapped ? q.a : q.b;
+            assert.equal(app.querySelector('.calc-row.equation .row-body').textContent, first + '＋' + second + '＝' + q.answer, q.id + ' 算式顺序要和当前图的位置一致');
+            assert.ok(Z.spoken.includes(D.LINES.addSwap), q.id + ' 加法答对后应读出两堆换一换还是一样多');
+            assert.equal(app.querySelector('.calc-swap-btn'), null, q.id + ' 答对后展示交换结果，不再需要按钮');
+            const note = app.querySelector('.calc-swap-note');
+            if (q.a !== q.b) {
+              assert.ok(note, q.id + ' 答对后要同时展示交换前后的两种算式');
+              assert.equal(note.querySelector('.swap-note-eq').textContent, second + ' ＋ ' + first + ' ＝ ' + q.answer, q.id + ' 交换后的算式只调换两个部分，结果仍是 ' + q.answer);
+            } else {
+              assert.equal(note, null, q.id + ' 两个部分相同不需要重复写一遍同样的交换式');
+            }
+          } else {
+            assert.equal(app.querySelector('.calc-swap-note'), null, q.id + ' 减法拿走有顺序，不能交换');
+          }
         }
         const nextBtn = env.one('b-next');
         assert.ok(nextBtn.textContent.includes(i === 7 ? '完成这一阶' : '下一题'));
@@ -1451,12 +1505,12 @@ test('语音：没有中文系统声音时回退内置；有中文声音才调�
   } finally { env2.close(); }
 });
 
-test('离线产物：web/index.html 单文件、内嵌 324 条语音、无外链、无未替换占位符', () => {
+test('离线产物：web/index.html 单文件、内嵌 326 条语音、无外链、无未替换占位符', () => {
   const htmlPath = path.join(ROOT, 'web', 'index.html');
   assert.ok(fs.existsSync(htmlPath), '先运行 node tools/build.mjs');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const size = fs.statSync(htmlPath).size;
-  // 至少 4MB（324 条语音内嵌）；单文件
+  // 至少 4MB（326 条语音内嵌）；单文件
   assert.ok(size > 4 * 1024 * 1024, '单文件应内嵌语音，当前 ' + size);
   for (const marker of ['<!--STYLE-->', '<!--DATA-->', '<!--LOGIC-->', '<!--AUDIO-->', '<!--APP-->']) {
     assert.ok(!html.includes(marker), '残留占位符 ' + marker);
@@ -1478,7 +1532,7 @@ test('离线产物：web/index.html 单文件、内嵌 324 条语音、无外链
   assert.deepEqual(externalRefs, [], '发现外链资源');
   assert.ok(!/@import\s+url\(\s*["']?https?:/i.test(html), 'CSS 不应 @import 外网');
   assert.ok(!/url\(\s*["']?https?:\/\//i.test(html), 'CSS 不应引用外网 url()');
-  // 音频清单：324 条，每条有对应 mp3 且大小正常
+  // 音频清单：326 条，每条有对应 mp3 且大小正常
   const audioDir = path.join(ROOT, 'web', 'audio');
   const index = JSON.parse(fs.readFileSync(path.join(audioDir, 'index.json'), 'utf8'));
   assert.equal(Object.keys(index).length, VOICE_COUNT);

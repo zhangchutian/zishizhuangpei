@@ -710,7 +710,7 @@
     if (stepId === 'B7') { goWorkList(); return; }
     const step = D.B_BY_ID[stepId];
     const queue = L.stepQueue(S, stepId).map(function (q) { return q.id; });
-    show({ name: 'b-play', stepId: stepId, extId: null, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, wasLit: L.isStepLit(S, stepId) });
+    show({ name: 'b-play', stepId: stepId, extId: null, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, calcSwapped: false, wasLit: L.isStepLit(S, stepId) });
     const q = step.questions.find(function (x) { return x.id === queue[0]; });
     sayWithOps(q.prompt, opsForB(q));
   }
@@ -719,7 +719,7 @@
     const ext = D.EXT_BY_ID[extId];
     const queue = L.extQueue(S, extId).map(function (q) { return q.id; });
     const wasLit = ext.questions.every(function (q) { return !!S.extSolved[q.id]; });
-    show({ name: 'b-play', stepId: null, extId: extId, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, wasLit: wasLit, extFrom: from === 'work-list' ? 'work-list' : 'home' });
+    show({ name: 'b-play', stepId: null, extId: extId, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, calcSwapped: false, wasLit: wasLit, extFrom: from === 'work-list' ? 'work-list' : 'home' });
     const q = ext.questions.find(function (x) { return x.id === queue[0]; });
     Speech.saySeq([ext.say, q.prompt, opsForB(q)]);
   }
@@ -976,6 +976,7 @@
     const isAdd = q.type === 'add';
     const opText = isAdd ? '＋' : '−';
     const useWood = q.form === 'wood';
+    const swapped = isAdd && !!view.calcSwapped;
     const taps = view.countTaps || [];
     function badgeText(i) {
       const k = solved ? -1 : taps.indexOf(i);
@@ -1000,7 +1001,15 @@
       let groupA = '', groupB = '';
       for (let i = 0; i < q.a; i++) groupA += useWood ? woodToken(i, '', false) : dotToken(i, 'a', false);
       for (let i = 0; i < q.b; i++) groupB += useWood ? woodToken(q.a + i, 'new', false) : dotToken(q.a + i, 'b', false);
-      body = '<div class="calc-group">' + groupA + '</div><span class="calc-op" aria-hidden="true">' + opText + '</span><div class="calc-group">' + groupB + '</div>';
+      /* 换一换只交换两堆的位置，不改变每一堆有哪些木块/点子，也不改总数。
+       * 原始编号继续跟着物体走，所以已经点过的序号和读出的数不会乱。 */
+      const firstGroup = swapped
+        ? '<div class="calc-group calc-group-from-b">' + groupB + '</div>'
+        : '<div class="calc-group calc-group-from-a">' + groupA + '</div>';
+      const secondGroup = swapped
+        ? '<div class="calc-group calc-group-from-a">' + groupA + '</div>'
+        : '<div class="calc-group calc-group-from-b">' + groupB + '</div>';
+      body = firstGroup + '<span class="calc-op" aria-hidden="true">' + opText + '</span>' + secondGroup;
     } else {
       for (let i = 0; i < q.a; i++) {
         const gone = i >= q.a - q.b;
@@ -1009,16 +1018,29 @@
       body += '<span class="calc-take-tag">拿走 ' + q.b + (useWood ? ' 块' : ' 个') + '</span>';
     }
     let equation = '';
+    let swapNote = '';
     if (solved) {
+      const first = swapped ? q.b : q.a;
+      const second = swapped ? q.a : q.b;
       equation = '<div class="calc-row equation"><div class="row-body">'
-        + '<span class="eq-num">' + q.a + '</span><span class="eq-op">' + opText + '</span><span class="eq-num">' + q.b + '</span><span class="eq-op">＝</span>'
+        + '<span class="eq-num">' + first + '</span><span class="eq-op">' + opText + '</span><span class="eq-num">' + second + '</span><span class="eq-op">＝</span>'
         + '<span class="eq-blank filled">' + q.answer + '</span></div></div>';
+      if (isAdd && q.a !== q.b) {
+        swapNote = '<div class="calc-swap-note" aria-label="两堆换一换，算式变成 ' + second + ' 加 ' + first + ' 等于 ' + q.answer + '"><span class="swap-note-tag">换一换</span><span class="swap-note-arrow" aria-hidden="true">⇄</span><span class="swap-note-eq">' + second + ' ＋ ' + first + ' ＝ ' + q.answer + '</span></div>';
+      }
     }
+    const swapBtn = isAdd && q.a !== q.b && !solved
+      ? '<button type="button" class="calc-swap-btn" data-act="calc-swap" aria-label="把两堆换一换位置，再数一数"><span class="calc-swap-glyph" aria-hidden="true">⇄</span><span>换一换</span></button>'
+      : '';
+    const helperText = isAdd && q.a !== q.b
+      ? '用手指点一点木块或点子，点一个数一个；也可以点「换一换」把两堆调个头。答对后会在这里出现算式和交换后的算式。'
+      : '用手指点一点图上的木块或点子，点一个数一个。答对后会在这里出现算式。';
     return '<div class="calc-card lead-' + q.form + (solved ? ' is-solved' : '') + '">'
       + '<div class="calc-row main ' + (useWood ? 'objects' : 'dots') + '"><span class="row-tag">' + (useWood ? '木块' : '点子') + '</span><div class="row-body">' + body + '</div></div>'
+      + swapBtn
       + (solved
-        ? equation
-        : '<div class="calc-helper">用手指点一点图上的木块或点子，点一个数一个。答对后会在这里出现算式。</div>')
+        ? equation + swapNote
+        : '<div class="calc-helper">' + helperText + '</div>')
       + '</div>';
   }
 
@@ -2314,7 +2336,10 @@
     save();
     render();
     SFX.good();
-    Speech.saySeq([q.doneSay || L.praiseFor(q.id), D.LINES.opNext]);
+    const praise = [q.doneSay || L.praiseFor(q.id)];
+    if (q.type === 'add') praise.push(D.LINES.addSwap);
+    praise.push(D.LINES.opNext);
+    Speech.saySeq(praise);
   }
 
   function answerB(value, el) {
@@ -2560,6 +2585,19 @@
           Speech.saySeq(seq);
           break;
         }
+        case 'calc-swap': {
+          if (view.name !== 'b-play' || view.solved) break;
+          const q = currentBQuestion();
+          if (!q || q.type !== 'add' || q.a === q.b) break;
+          clearHint();
+          view.calcSwapped = !view.calcSwapped;
+          view.countTaps = [];
+          focusSelOnce = '.calc-swap-btn';
+          render();
+          SFX.tap();
+          Speech.say(D.LINES.addSwap);
+          break;
+        }
         case 'count-hint':
         case 'b-hint': {
           runHint();
@@ -2577,6 +2615,7 @@
             view.countTaps = [];
             view.place = [];
             view.showPairs = false;
+            view.calcSwapped = false;
             render();
             SFX.tap();
             const nq = currentBQuestion();

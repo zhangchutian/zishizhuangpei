@@ -35,7 +35,7 @@ test('真实产物：加载 web/index.html 能启动，并能从首页走到 A �
     assert.equal(doc.querySelectorAll('#app .a-card').length, 3);
     assert.equal(doc.querySelectorAll('#app .step-btn').length, 7);
     assert.equal(doc.querySelectorAll('#app .ext-card').length, 2);
-    assert.equal(Object.keys(win.ZSZP_AUDIO || {}).length, 324, '真实产物应内嵌 324 条语音');
+    assert.equal(Object.keys(win.ZSZP_AUDIO || {}).length, 326, '真实产物应内嵌 326 条语音');
 
     const fixedLine = '这里是家长页，请爸爸妈妈长按左下角的齿轮。';
     assert.equal(Z.D.LINES.parentGate, fixedLine, '产物应包含最新的家长入口语音文案');

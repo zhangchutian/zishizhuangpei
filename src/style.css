@@ -1060,6 +1060,13 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
 .calc-dot.counted { box-shadow: 0 0 0 3px rgba(212, 96, 63, 0.28), inset -1px -2px 0 rgba(0, 0, 0, 0.14); }
 .calc-token .ct-badge, .calc-dot .ct-badge { top: -8px; right: -8px; min-width: 18px; height: 18px; padding: 0 3px; font-size: 10px; }
 .calc-helper { padding: 2px 8px 0; text-align: center; font-size: 11.5px; line-height: 1.45; color: #6d6255; }
+.calc-swap-btn { align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 4px 15px; border-radius: 999px; border: 1.5px solid #9dc4d8; background: #f3fbff; color: #266280; font-size: 12.5px; font-weight: 800; line-height: 1.25; box-shadow: 0 2px 0 #c4dce8; }
+.calc-swap-btn:active { transform: translateY(2px); box-shadow: none; }
+.calc-swap-btn .calc-swap-glyph { display: inline-block; font-family: var(--sans); font-size: 19px; font-weight: 800; line-height: 1; color: #1c759c; }
+.calc-swap-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; padding: 4px 8px; border-radius: 12px; border: 1.5px dashed #e4b56d; background: #fff9ed; color: #684d22; font-size: 20px; font-weight: 800; line-height: 1; }
+.swap-note-tag { display: inline-flex; align-items: center; min-height: 19px; padding: 1px 6px; border-radius: 999px; background: #ffe4b1; color: #855117; font-size: 10px; font-weight: 800; line-height: 1.2; }
+.swap-note-arrow { font-family: var(--sans); font-size: 17px; font-weight: 800; color: #ad681d; }
+.swap-note-eq { white-space: nowrap; letter-spacing: 0.5px; }
 .calc-card.is-solved .calc-row.main { background: rgba(246, 252, 241, 0.92); }
 .calc-row.equation .row-body {
   background: #fff;
@@ -1782,6 +1789,11 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
   .bplay-body .calc-row { padding: 3px 5px; }
   .bplay-body .calc-row.main { padding: 5px 5px; }
   .bplay-body .calc-helper { padding-top: 1px; font-size: 10.5px; line-height: 1.35; }
+  .bplay-body .calc-swap-btn { min-height: 32px; gap: 4px; padding: 2px 11px; font-size: 11px; }
+  .bplay-body .calc-swap-btn .calc-swap-glyph { font-size: 16px; }
+  .bplay-body .calc-swap-note { gap: 2px 4px; padding: 2px 6px; font-size: 17px; }
+  .bplay-body .swap-note-tag { min-height: 17px; padding: 0 5px; font-size: 9px; }
+  .bplay-body .swap-note-arrow { font-size: 15px; }
 
   /* 休息角：题干通栏，下面按游戏分成两栏，按钮不用滚出屏幕。 */
   .game-screen .screen-body.game-body {
@@ -1891,6 +1903,11 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
   .bplay-body .bond-visual-caption { font-size: 9px; line-height: 1.2; }
   .bplay-body .calc-row.main { padding: 3px 4px; }
   .bplay-body .calc-helper { font-size: 10px; line-height: 1.25; padding-top: 0; }
+  .bplay-body .calc-swap-btn { min-height: 27px; gap: 3px; padding: 1px 9px; font-size: 10px; }
+  .bplay-body .calc-swap-btn .calc-swap-glyph { font-size: 14px; }
+  .bplay-body .calc-swap-note { gap: 1px 3px; padding: 1px 5px; font-size: 15px; }
+  .bplay-body .swap-note-tag { min-height: 15px; padding: 0 4px; font-size: 8.5px; }
+  .bplay-body .swap-note-arrow { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }

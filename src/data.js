@@ -281,17 +281,17 @@
       ]
     },
     {
-      id: 'B5', name: '10 以内加法', icon: '➕', skill: '先把两堆木块或点子合起来数；答对后再把图和加法算式对上',
+      id: 'B5', name: '10 以内加法', icon: '➕', skill: '先把两堆木块或点子合起来数；用「换一换」发现两个部分互换位置，合起来一样多；答对后再看算式',
       hint: 'replay',
       questions: [
-        { id: 'b5-1', type: 'add', form: 'wood', a: 3, b: 2, answer: 5, prompt: '桌上 3 块，又来 2 块，一共几块？' },
-        { id: 'b5-2', type: 'add', form: 'wood', a: 4, b: 1, answer: 5, prompt: '有 4 块木，又来了 1 块，一共几块？' },
-        { id: 'b5-3', type: 'add', form: 'wood', a: 2, b: 3, answer: 5, prompt: '左边 2 块，右边 3 块，合起来一共几块？' },
-        { id: 'b5-4', type: 'add', form: 'dot', a: 3, b: 4, answer: 7, prompt: '第一排 3 个点，第二排 4 个点，一共几个点？' },
-        { id: 'b5-5', type: 'add', form: 'dot', a: 6, b: 2, answer: 8, prompt: '6 个点，又来 2 个点，一共几个点？' },
-        { id: 'b5-6', type: 'add', form: 'dot', a: 4, b: 4, answer: 8, prompt: '4 个点，又来 4 个点，一共几个点？' },
-        { id: 'b5-7', type: 'add', form: 'digit', a: 5, b: 5, answer: 10, prompt: '5 加 5，等于几？' },
-        { id: 'b5-8', type: 'add', form: 'digit', a: 7, b: 2, answer: 9, prompt: '7 加 2，等于几？' }
+        { id: 'b5-1', type: 'add', form: 'wood', a: 1, b: 2, answer: 3, prompt: '1 块木和 2 块木，合起来一共几块？' },
+        { id: 'b5-2', type: 'add', form: 'wood', a: 2, b: 1, answer: 3, prompt: '2 块木和 1 块木，合起来一共几块？' },
+        { id: 'b5-3', type: 'add', form: 'wood', a: 3, b: 2, answer: 5, prompt: '3 块木和 2 块木，合起来一共几块？' },
+        { id: 'b5-4', type: 'add', form: 'dot', a: 2, b: 3, answer: 5, prompt: '2 个点和 3 个点，合起来一共几个点？' },
+        { id: 'b5-5', type: 'add', form: 'dot', a: 3, b: 4, answer: 7, prompt: '3 个点和 4 个点，合起来一共几个点？' },
+        { id: 'b5-6', type: 'add', form: 'dot', a: 4, b: 3, answer: 7, prompt: '4 个点和 3 个点，合起来一共几个点？' },
+        { id: 'b5-7', type: 'add', form: 'digit', a: 5, b: 5, answer: 10, prompt: '5 和 5，合起来是几？' },
+        { id: 'b5-8', type: 'add', form: 'digit', a: 7, b: 2, answer: 9, prompt: '7 和 2，合起来是几？' }
       ]
     },
     {
@@ -486,7 +486,8 @@
     notEqual: '两张台子要一样多哦，再调一调。',
     pickFirst: '先点一块料，再点一张装配台。',
     extDone: '选做小挑战完成啦，真了不起！',
-    allWorkDone: '六张综合工单都做完啦，真了不起！'
+    allWorkDone: '六张综合工单都做完啦，真了不起！',
+    addSwap: '两堆换一换，合起来还是一样多。'
   };
   const PRAISE = ['太棒了！', '答对啦！', '真厉害！', '好眼力！'];
   const CN_NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
