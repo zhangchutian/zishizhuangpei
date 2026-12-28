@@ -1182,10 +1182,14 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
 .ext-card .wo-stamp svg { width: 12px; height: 12px; }
 
 /* ---------- 选做：双胞胎算式 · 找朋友 ---------- */
-.ext-card[data-ext="ext-twins"] { grid-column: 1 / -1; background: linear-gradient(160deg, #f5f9ff, #e8f2ff); border-color: #bfd4ee; }
+.ext-card[data-ext="ext-twins"] { background: linear-gradient(160deg, #f5f9ff, #e8f2ff); border-color: #bfd4ee; }
 .ext-card[data-ext="ext-twins"] .ext-ico { font-size: 26px; }
-.ext-card[data-ext="ext-twins"] .ext-info b { color: #294f6c; }
+.ext-card[data-ext="ext-twins"] .ext-info b { color: #294f6c; font-size: 12.5px; }
 .ext-card[data-ext="ext-twins"] .ext-pips i.on { background: #4f8eb8; }
+.ext-card[data-ext="ext-share"] { background: linear-gradient(160deg, #f5fcf5, #e5f4e1); border-color: #bcdcb7; }
+.ext-card[data-ext="ext-share"] .ext-ico { font-size: 26px; }
+.ext-card[data-ext="ext-share"] .ext-info b { color: #285c39; font-size: 12.5px; }
+.ext-card[data-ext="ext-share"] .ext-pips i.on { background: #4d9d70; }
 
 .twins-body { width: 100%; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 9px; }
 .twins-body .prompt-card { flex: none; }
@@ -1230,6 +1234,54 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
 .twin-summary-item b { font-size: 16px; }
 .twin-summary-item i { font-style: normal; font-size: 14px; color: #be7527; }
 .twin-summary-item em { font-style: normal; padding: 1px 6px; border-radius: 999px; background: #fff3d9; color: #7a5a32; font-size: 11px; white-space: nowrap; }
+
+/* ---------- 选做：一样多小工坊 · 平均分 ---------- */
+.share-body { width: 100%; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 9px; }
+.share-body .prompt-card { flex: none; }
+.share-pips { flex: none; }
+.share-meter { background: #f4fbf1; border-color: #cde2c6; color: #45613e; }
+.share-meter b { color: #2d7446; }
+.share-stage { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 10px 10px 12px; border-radius: 24px; border: 2px solid #d3e2c7; background: linear-gradient(180deg, #fbfdf7 0%, #edf6e5 100%); box-shadow: inset 0 2px 0 #fff, var(--shadow); }
+.share-stage.is-done { border-color: #a9d5af; background: linear-gradient(180deg, #f9fef6 0%, #e5f4df 100%); }
+.share-tray-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.share-tray-label { font-size: 11.5px; font-weight: 800; letter-spacing: 0.5px; line-height: 1.35; color: #7a664d; }
+.share-tray { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 58px; padding: 7px 10px; border-radius: 17px; border: 1.5px solid #e4d4b8; background: #f4ecdd; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65); }
+.share-tray.is-empty { border-style: dashed; background: #f8f2e8; }
+.share-tray-empty { padding: 4px 6px; text-align: center; font-size: 12px; font-weight: 700; line-height: 1.4; color: #786852; }
+.share-token { display: inline-flex; align-items: center; justify-content: center; flex: none; user-select: none; -webkit-user-select: none; }
+.share-token.wood { width: 38px; height: 40px; border: 2px solid #b58145; border-radius: 10px; background: linear-gradient(#f2d5a6, #dba96a); box-shadow: inset 0 2px 0 #fae6c4, 0 2px 0 #9f6f3d; color: #4b2f16; font-family: var(--kai); font-size: 24px; font-weight: 700; line-height: 1; }
+.share-token.dot { width: 32px; height: 32px; }
+.share-token.dot .dot-glyph { width: 24px; height: 24px; background: radial-gradient(circle at 35% 28%, #ffb38e, #d94c2c 62%, #a5301c); box-shadow: inset -1px -2px 0 rgba(0, 0, 0, 0.16); }
+.share-baskets { display: grid; grid-template-columns: repeat(var(--baskets, 2), minmax(0, 1fr)); gap: 8px; align-items: stretch; width: 100%; }
+.share-basket-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.share-basket { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; min-height: 132px; padding: 8px 6px 7px; border: 2px solid #caa36d; border-radius: 22px 22px 18px 18px; background: linear-gradient(180deg, #fff7e9, #f3dfbd); box-shadow: inset 0 2px 0 #fff8eb, 0 4px 0 #cfa66c; color: #5f431f; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease; }
+.share-basket:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 2px 0 #fff8eb, 0 2px 0 #cfa66c; }
+.share-basket:disabled { cursor: default; opacity: 1; }
+.share-basket.is-full-ok { border-color: #6fb987; background: linear-gradient(180deg, #f7fff6, #dcf3e3); box-shadow: inset 0 2px 0 #fff, 0 4px 0 #8bc69e; color: #275c3d; }
+.share-basket.is-over { border-color: #df8b6e; background: linear-gradient(180deg, #fff9f5, #fbe6dd); box-shadow: inset 0 2px 0 #fff, 0 4px 0 #dba48f; }
+.share-basket.is-short { border-color: #d9b368; background: linear-gradient(180deg, #fffcf0, #fbf1d6); }
+.share-basket-tag { font-size: 11.5px; font-weight: 800; letter-spacing: 0.5px; line-height: 1.2; color: #7a5a2e; }
+.share-basket.is-full-ok .share-basket-tag { color: #27643e; }
+.share-basket-count { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; border: 1.5px solid #d9b984; border-radius: 999px; background: #fffaf0; color: #7a4b16; font-size: 13px; font-weight: 800; line-height: 1; }
+.share-basket.is-full-ok .share-basket-count { border-color: #7fc298; background: #f4fff6; color: #1f6840; }
+.share-basket-items { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: flex-start; gap: 4px; width: 100%; min-height: 48px; padding: 3px 2px; }
+.share-basket-empty { font-size: 11px; font-weight: 700; color: #958268; }
+.share-drop-hint { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.52); color: #946528; font-size: 10px; font-weight: 800; line-height: 1.4; }
+.share-basket.is-full-ok .share-drop-hint { color: #237346; background: rgba(255, 255, 255, 0.8); }
+.share-basket .share-token.wood { width: 31px; height: 33px; border-radius: 8px; font-size: 20px; }
+.share-basket .share-token.dot { width: 26px; height: 26px; }
+.share-basket .share-token.dot .dot-glyph { width: 20px; height: 20px; }
+.share-back { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 32px; padding: 2px 9px; border: 1.5px dashed #c8b494; border-radius: 999px; background: #fffaf0; color: #6f5a41; font-size: 10.5px; font-weight: 800; line-height: 1.2; }
+.share-back:active { transform: translateY(1px); }
+.share-controls { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.share-reset { min-height: 36px; padding: 3px 13px; border: 1.5px dashed #c8b494; border-radius: 999px; background: #fffaf0; color: #6e5a42; font-size: 11.5px; font-weight: 700; line-height: 1.35; }
+.share-tip { min-height: 32px; max-width: 440px; padding: 0 8px; text-align: center; font-size: 11.5px; line-height: 1.45; font-weight: 600; color: #58644f; }
+.share-tip.is-warn { color: #9f4d32; font-weight: 800; }
+.share-result { align-self: center; width: 100%; max-width: 470px; margin: 0 auto; }
+.share-result-groups { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 5px; margin-top: 6px; }
+.share-result-pill { padding: 2px 7px; border: 1px solid #b7dcbf; border-radius: 999px; background: #fff; color: #306140; font-size: 11px; font-weight: 700; }
+.share-result-pill b { font-size: 14px; }
+.share-result-groups em { padding: 2px 7px; border-radius: 999px; background: #ffe8b6; color: #7b4e18; font-size: 10.5px; font-style: normal; font-weight: 800; }
 
 /* ---------- 休息角：首页小游戏入口 ---------- */
 .game-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -1928,6 +1980,42 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
   .twin-summary-item b { font-size: 13px; }
   .twin-summary-item i { font-size: 12px; }
   .twin-summary-item em { padding: 1px 4px; font-size: 10px; }
+
+  /* 一样多小工坊：料盘放左，筐放右，分成两栏横排。 */
+  .share-body { max-width: 780px; gap: 4px; padding-top: 6px; padding-bottom: 6px; }
+  .share-pips { display: none; }
+  .share-body .prompt-card { padding: 2px 8px 2px 5px; gap: 8px; border-radius: 14px; }
+  .share-body .prompt-say { width: 36px; height: 36px; }
+  .share-body .prompt-text { font-size: 14.5px; line-height: 1.3; }
+  .share-meter { padding: 2px 10px; font-size: 11.5px; }
+  .share-stage { flex-direction: row; align-items: stretch; gap: 8px; padding: 6px 8px; border-radius: 18px; }
+  /* 横屏通关时只留结果卡（里面已写着每筐几份），避免料盘和筐把“下一炉”按钮挤出屏幕。 */
+  .share-stage.is-done { display: none; }
+  .share-tray-wrap { flex: 0 0 170px; justify-content: center; gap: 3px; }
+  .share-tray-label { font-size: 10.5px; }
+  .share-tray { flex: 1; align-content: center; min-height: 0; padding: 5px 6px; gap: 4px; border-radius: 13px; }
+  .share-token.wood { width: 30px; height: 32px; border-radius: 8px; font-size: 19px; }
+  .share-token.dot { width: 26px; height: 26px; }
+  .share-token.dot .dot-glyph { width: 20px; height: 20px; }
+  .share-tray-empty { font-size: 10.5px; }
+  .share-baskets { flex: 1; gap: 6px; }
+  .share-basket-wrap { gap: 3px; }
+  .share-basket { min-height: 94px; gap: 2px; padding: 4px 4px 5px; border-radius: 17px 17px 14px 14px; }
+  .share-basket-tag { font-size: 10px; }
+  .share-basket-count { min-width: 21px; height: 19px; font-size: 11.5px; }
+  .share-basket-items { min-height: 34px; gap: 3px; padding: 2px 0; }
+  .share-basket .share-token.wood { width: 26px; height: 28px; font-size: 17px; }
+  .share-basket .share-token.dot { width: 22px; height: 22px; }
+  .share-basket .share-token.dot .dot-glyph { width: 17px; height: 17px; }
+  .share-drop-hint { padding: 0 5px; font-size: 9.5px; }
+  .share-basket-empty { font-size: 10px; }
+  .share-back { min-height: 27px; padding: 1px 7px; font-size: 9.5px; }
+  .share-controls { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+  .share-reset { min-height: 28px; padding: 2px 10px; font-size: 10.5px; }
+  .share-tip { min-height: 0; max-width: 540px; padding: 0 4px; font-size: 10.5px; line-height: 1.3; }
+  .share-result { max-width: 620px; padding: 6px 8px; }
+  .share-result-groups { margin-top: 4px; }
+  .share-result-pill { padding: 1px 6px; font-size: 10px; }
 }
 @media (orientation: landscape) and (max-height: 340px) and (min-width: 560px) {
   .game-screen .screen-body.game-body { column-gap: 8px; row-gap: 3px; padding-top: 4px; padding-bottom: 4px; }
@@ -2002,6 +2090,29 @@ button.calc-dot { padding: 0; border: 0; position: relative; }
   .twins-summary { gap: 3px; margin-top: 2px; }
   .twin-summary-item { padding: 1px 2px; font-size: 10px; }
   .twin-summary-item b { font-size: 12px; }
+  .share-body { gap: 3px; padding-top: 4px; padding-bottom: 4px; }
+  .share-body .prompt-card { padding: 1px 7px 1px 4px; gap: 6px; border-radius: 12px; }
+  .share-body .prompt-say { width: 34px; height: 34px; }
+  .share-body .prompt-text { font-size: 13px; line-height: 1.25; }
+  .share-meter { padding: 1px 8px; font-size: 10.5px; }
+  .share-stage { gap: 6px; padding: 4px 6px; border-radius: 15px; }
+  .share-tray-wrap { flex-basis: 140px; gap: 2px; }
+  .share-tray-label { font-size: 9.5px; }
+  .share-tray { gap: 3px; padding: 4px; }
+  .share-token.wood { width: 25px; height: 27px; font-size: 16px; }
+  .share-token.dot { width: 22px; height: 22px; }
+  .share-token.dot .dot-glyph { width: 17px; height: 17px; }
+  .share-basket { min-height: 82px; padding: 3px 2px 4px; }
+  .share-basket .share-token.wood { width: 23px; height: 25px; font-size: 15px; }
+  .share-basket .share-token.dot { width: 20px; height: 20px; }
+  .share-basket .share-token.dot .dot-glyph { width: 15px; height: 15px; }
+  .share-back { min-height: 24px; padding: 0 6px; font-size: 9px; }
+  .share-controls { gap: 2px 6px; }
+  .share-reset { min-height: 25px; padding: 1px 8px; font-size: 9.5px; }
+  .share-tip { font-size: 9.5px; line-height: 1.2; }
+  .share-result { max-width: 540px; padding: 4px 6px; }
+  .share-result-groups { gap: 2px 4px; margin-top: 2px; }
+  .share-result-pill { padding: 1px 5px; font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }

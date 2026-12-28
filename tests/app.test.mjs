@@ -27,8 +27,8 @@ const { JSDOM, VirtualConsole } = loadJsdom();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // B 线“数一数”题的正确答案在 count 字段，其余题在 answer 字段
 const answerOfB = (q) => (q.type === 'count' ? q.count : q.answer);
-// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈、分组开场白、加法交换提示和双胞胎玩法，共 328 条（唯一文本）
-const VOICE_COUNT = 328;
+// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈、分组开场白、加法交换提示、双胞胎玩法和平均分小工坊，共 339 条（唯一文本）
+const VOICE_COUNT = 339;
 
 /* ------------------------------------------------------------------ */
 /* 测试小工具：每个用例一个独立的 jsdom 窗口                              */
@@ -157,12 +157,15 @@ test('数据与规则层：内容完整、解锁/亮灯规则、队列与存档'
     for (const id of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6']) assert.equal(D.B_BY_ID[id].questions.length, 8, id);
     assert.equal(D.B_BY_ID.B7.questions.length, 0);
     assert.equal(D.WORK_ORDERS.length, 6);
-    assert.equal(D.EXTS.length, 3);
+    assert.equal(D.EXTS.length, 4);
     assert.equal(D.EXT_BY_ID['ext-moreless'].questions.length, 6);
     assert.equal(D.EXT_BY_ID['ext-ten'].questions.length, 6);
     assert.equal(D.EXT_BY_ID['ext-twins'].questions.length, 4);
     assert.equal(D.EXT_BY_ID['ext-twins'].kind, 'twins');
     assert.deepEqual(Array.from(D.EXT_BY_ID['ext-twins'].questions, (q) => [q.a, q.b, q.answer]), [[1, 2, 3], [2, 3, 5], [3, 4, 7], [7, 2, 9]], '双胞胎卡应是四组交换对子');
+    assert.equal(D.EXT_BY_ID['ext-share'].questions.length, 4);
+    assert.equal(D.EXT_BY_ID['ext-share'].kind, 'share');
+    assert.deepEqual(Array.from(D.EXT_BY_ID['ext-share'].questions, (q) => [q.item, q.total, q.baskets, q.each]), [['wood', 6, 2, 3], ['dot', 8, 2, 4], ['wood', 6, 3, 2], ['dot', 9, 3, 3]], '平均分四炉应从两块筐到三块筐，且都能正好分完');
     // 题目 id 全局唯一，答案合法
     const ids = new Set();
     for (const q of D.A_QUESTIONS) {
@@ -201,7 +204,12 @@ test('数据与规则层：内容完整、解锁/亮灯规则、队列与存档'
     }
     for (const ext of D.EXTS) for (const q of ext.questions) {
       assert.ok(!ids.has(q.id), '重复 id ' + q.id); ids.add(q.id);
-      assert.ok(Number.isInteger(q.answer) && q.answer >= 0, q.id);
+      if (q.type === 'share') {
+        assert.ok(Number.isInteger(q.total) && Number.isInteger(q.baskets) && Number.isInteger(q.each), q.id + ' 平均分题应带总量、筐数和每筐数量');
+        assert.equal(q.total, q.baskets * q.each, q.id + ' 平均分题的总量应能正好分完');
+      } else {
+        assert.ok(Number.isInteger(q.answer) && q.answer >= 0, q.id);
+      }
     }
     for (const w of D.WORK_ORDERS) for (const t of w.tasks) {
       assert.ok(!ids.has(t.id), '重复 id ' + t.id); ids.add(t.id);
@@ -217,6 +225,7 @@ test('数据与规则层：内容完整、解锁/亮灯规则、队列与存档'
     assert.ok(D.LINES.opChoose && D.LINES.opNumber && D.LINES.opWorkChar && D.LINES.opCount && D.LINES.opCompare && D.LINES.opDrag && D.LINES.opSplit && D.LINES.opCalc && D.LINES.opNext && D.LINES.pairReady, '操作提示和下一步语音都应有文案');
     assert.equal(D.LINES.addSwap, '两堆换一换，合起来还是一样多。', '要有一句专门讲清交换位置不改变总数的语音');
     assert.ok(D.EXT_BY_ID['ext-twins'].intro.includes('双胞胎算式') && D.EXT_BY_ID['ext-twins'].doneSay.includes('四对'), '双胞胎游戏应有开场和完成文案');
+    assert.ok(D.EXT_BY_ID['ext-share'].intro.includes('一样多小工坊') && D.EXT_BY_ID['ext-share'].unevenSay.includes('一样多'), '平均分游戏应有开场和“不一样多”的重试语音');
     assert.ok(D.WO_BY_ID.w6.hands.say.includes('先点品的一块，再点明的一块'), 'W6 动手前先教孩子怎么配对');
     assert.ok(!/自动.*配对|多出来的 口 在这里/.test(D.WO_BY_ID.w6.hands.say), 'W6 不再替孩子指认多出来的那块');
 
@@ -355,7 +364,7 @@ test('首页：三条 A 线入口、7 级台阶、锁着的台阶不可进、长
     assert.equal(env.acts('go-agroup').length, 3);
     assert.equal(env.acts('go-bstep').length, 7);
     assert.equal(app.querySelector('.wo-grid'), null, '初始不显示综合工单');
-    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 3, '首页一开始就有三张选做小挑战');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 4, '首页一开始就有四张选做小挑战');
     // B1 开着，B2 锁着
     assert.ok(env.one('go-bstep', { 'data-step': 'B1' }).classList.contains('is-open'));
     assert.ok(env.one('go-bstep', { 'data-step': 'B2' }).classList.contains('is-locked'));
@@ -410,7 +419,7 @@ test('选做小挑战：首页从一开始就能玩，退出/完成回首页，�
     assert.equal(L.isWorkOpen(S), false, '初始工单应锁着');
     assert.equal(app.querySelector('.wo-grid'), null, '初始不显示综合工单');
     assert.ok(env.one('go-bstep', { 'data-step': 'B7' }).classList.contains('is-locked'));
-    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 3, '首页常驻三张选做卡');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 4, '首页常驻四张选做卡');
     assert.ok(env.text().includes('选做小挑战'));
     assert.ok(env.text().includes('不算必做'));
 
@@ -499,7 +508,7 @@ test('双胞胎算式找朋友：两堆换位点数不变，点选配对、错�
     const ext = D.EXT_BY_ID['ext-twins'];
     assert.equal(ext.kind, 'twins');
     assert.equal(ext.questions.length, 4);
-    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 3, '首页选做区应多出第三张双胞胎卡');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 4, '首页选做区应有三张数学挑战和一张双胞胎卡');
     const entry = app.querySelector('.line-ext .ext-card[data-ext="ext-twins"]');
     assert.ok(entry && entry.textContent.includes('双胞胎算式 · 找朋友'));
     assert.ok(entry.textContent.includes('找朋友 · 不算必做'));
@@ -618,6 +627,131 @@ test('双胞胎算式找朋友：两堆换位点数不变，点选配对、错�
   } finally { env.close(); }
 });
 
+test('一样多小工坊：点筐平均分，分不均会提醒，拿回/倒回可重分，只记选做进度', () => {
+  const env = boot();
+  const { D, L, app, doc, win, Z } = env;
+  try {
+    const ext = D.EXT_BY_ID['ext-share'];
+    assert.equal(ext.kind, 'share');
+    assert.equal(ext.questions.length, 4);
+    const entry = app.querySelector('.line-ext .ext-card[data-ext="ext-share"]');
+    assert.ok(entry && entry.textContent.includes('一样多小工坊 · 平均分'));
+    assert.ok(entry.textContent.includes('平均分 · 不算必做'));
+    Z.spoken.length = 0;
+    entry.click();
+    assert.equal(env.view().name, 'share');
+    assert.equal(env.view().extId, 'ext-share');
+    assert.equal(env.view().extFrom, 'home');
+    assert.equal(env.view().wasLit, false);
+    assert.equal(env.view().idx, 0);
+    assert.equal(env.view().queue.length, 4);
+    assert.equal(env.view().tray.length, 6);
+    assert.deepEqual(JSON.parse(JSON.stringify(env.view().baskets)), [[], []]);
+    assert.ok(Z.spoken.includes(ext.intro) && Z.spoken.includes(ext.questions[0].prompt), '进入平均分工坊要读玩法与第一炉要求');
+    assert.ok(env.text().includes(ext.questions[0].prompt));
+    assert.ok(app.querySelector('.share-meter').textContent.includes('第 1 / 4 炉'));
+    assert.ok(app.querySelector('.share-meter').textContent.includes('6'));
+    assert.equal(app.querySelectorAll('.share-tray .share-token').length, 6, '料盘摆出 6 块可分的木料');
+    assert.equal(app.querySelectorAll('.share-basket').length, 2, '第一炉有两个筐');
+    assert.equal(app.querySelectorAll('.share-basket-count')[0].textContent, '0');
+    assert.equal(app.querySelectorAll('.share-basket-count')[1].textContent, '0');
+    assert.equal(app.querySelectorAll('.share-back').length, 0, '还没放料时没有拿回按钮');
+    assert.equal(app.querySelector('.share-back'), null);
+
+    // 故意全放进第一个筐：自动检查并提醒不一样多，允许拿回
+    for (let i = 0; i < 6; i++) env.one('share-to', { 'data-basket': '0' }).click();
+    assert.equal(env.view().roundSolved, false);
+    assert.equal(env.view().lastUneven, true);
+    assert.equal(env.view().wrong, 1);
+    assert.equal(env.state().extSolved['ext-share-1'], undefined, '分得不均不能算完成');
+    assert.ok(app.querySelectorAll('.share-basket')[0].classList.contains('is-over'));
+    assert.ok(app.querySelectorAll('.share-basket')[1].classList.contains('is-short'));
+    assert.equal(app.querySelectorAll('.share-basket-count')[0].textContent, '6');
+    assert.equal(app.querySelectorAll('.share-basket-count')[1].textContent, '0');
+    assert.equal(app.querySelectorAll('.share-basket')[0].disabled, true, '料盘空后不能继续放');
+    assert.equal(app.querySelectorAll('.share-back').length, 1, '只有装了料的筐下面才有拿回按钮');
+    assert.equal(app.querySelector('.share-tip.is-warn').textContent.includes('还不一样多'), true);
+    assert.ok(Z.spoken.includes(ext.unevenSay), '分不均语音要告诉孩子拿回再调');
+
+    // 每次从第一个筐拿回一块，再放到第二个筐；前两次仍不等，第三次变成 3 和 3 才通过
+    for (let i = 0; i < 3; i++) {
+      env.one('share-take', { 'data-basket': '0' }).click();
+      assert.equal(env.view().tray.length, 1);
+      assert.equal(env.view().baskets[0].length, 5 - i);
+      env.one('share-to', { 'data-basket': '1' }).click();
+      assert.equal(env.view().roundSolved, i === 2, '第 ' + (i + 1) + ' 次调整后均分状态');
+      if (i < 2) {
+        assert.equal(env.view().lastUneven, true);
+        assert.equal(env.view().tray.length, 0);
+      }
+    }
+    assert.equal(env.view().roundSolved, true);
+    assert.equal(env.view().lastUneven, false);
+    assert.equal(env.state().extSolved['ext-share-1'], true, '均分成功才记入选做进度');
+    assert.deepEqual(JSON.parse(JSON.stringify(env.view().baskets)).map((x) => x.length), [3, 3]);
+    assert.equal(app.querySelectorAll('.share-basket.is-full-ok').length, 2);
+    assert.equal(app.querySelectorAll('.share-back').length, 0);
+    assert.equal(app.querySelectorAll('.share-result .share-result-pill').length, 2);
+    assert.ok(app.querySelector('.share-result').textContent.includes(ext.questions[0].doneSay));
+    assert.ok(Z.spoken.includes(ext.questions[0].doneSay));
+    assert.equal(doc.activeElement, env.one('share-next'), '完成一炉焦点到下一炉');
+    assert.equal(Object.keys(env.state().bSolved).length, 0);
+
+    // 第二炉换成 8 个点心和两个筐：测试倒回重分
+    env.one('share-next').click();
+    assert.equal(env.view().idx, 1);
+    assert.equal(env.view().tray.length, 8);
+    assert.equal(env.view().baskets.length, 2);
+    assert.equal(app.querySelectorAll('.share-tray .share-token.dot').length, 8, '第二炉全是可数的点心');
+    assert.ok(Z.spoken.includes(ext.questions[1].prompt), '下一炉要读新的要求');
+    env.one('share-to', { 'data-basket': '0' }).click();
+    env.one('share-to', { 'data-basket': '0' }).click();
+    env.one('share-to', { 'data-basket': '1' }).click();
+    assert.equal(env.view().tray.length, 5);
+    assert.equal(env.one('share-reset').textContent.trim(), '全部倒回料盘');
+    env.one('share-reset').click();
+    assert.equal(env.view().tray.length, 8);
+    assert.deepEqual(JSON.parse(JSON.stringify(env.view().baskets)), [[], []]);
+    assert.equal(app.querySelector('[data-act="share-reset"]'), null, '没有放料时不需要倒回按钮');
+
+    // 后面三炉都按一一轮着放；第三、四炉是三个筐
+    for (let ri = 1; ri < ext.questions.length; ri++) {
+      const q = ext.questions[ri];
+      assert.equal(app.querySelectorAll('.share-basket').length, q.baskets, q.id + ' 筐数');
+      assert.equal(app.querySelectorAll('.share-tray .share-token').length, q.total, q.id + ' 料数');
+      for (let n = 0; n < q.total; n++) env.one('share-to', { 'data-basket': String(n % q.baskets) }).click();
+      assert.equal(env.view().roundSolved, true, q.id + ' 轮着放应均分成功');
+      assert.equal(env.state().extSolved[q.id], true, q.id + ' 写入选做进度');
+      assert.equal(app.querySelectorAll('.share-basket.is-full-ok').length, q.baskets);
+      assert.ok(app.querySelector('.share-result').textContent.includes(q.doneSay));
+      assert.ok(app.querySelectorAll('.share-result .share-result-pill').length === q.baskets);
+      env.one('share-next').click();
+    }
+    assert.equal(env.view().name, 'b-done');
+    assert.equal(env.view().extId, 'ext-share');
+    assert.equal(env.view().extFrom, 'home');
+    assert.equal(env.view().fresh, true);
+    assert.equal(app.querySelector('.big-lamp'), null, '选做完成不点亮必做大灯');
+    assert.ok(env.text().includes('选做小挑战'));
+    assert.equal(Object.keys(env.state().bSolved).length, 0, '平均分只记 extSolved，不写必做题');
+    assert.equal(L.isWorkOpen(env.state()), false);
+    assert.equal(L.isStepOpen(env.state(), 'B2'), false, '不应提前解锁下一阶');
+    for (const q of ext.questions) assert.equal(env.state().extSolved[q.id], true);
+
+    // 重玩：四炉重新摆出，wasLit=true；Esc 回首页，卡片四个进度点全亮
+    env.one('start-ext', { 'data-ext': 'ext-share' }).click();
+    assert.equal(env.view().name, 'share');
+    assert.equal(env.view().wasLit, true);
+    assert.equal(env.view().queue.length, 4);
+    assert.equal(env.view().tray.length, 6);
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(env.view().name, 'home');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card.is-done').length, 1);
+    assert.equal(app.querySelectorAll('.line-ext .ext-card[data-ext="ext-share"] .ext-pips i.on').length, 4);
+    assert.deepEqual(env.errors, []);
+  } finally { env.close(); }
+});
+
 test('A 线：24 个字 × 所有题型，从字表进入、答错可重试、全部答对', () => {
   const env = boot();
   const { D, L, app, doc } = env;
@@ -716,7 +850,7 @@ test('A 线：24 个字 × 所有题型，从字表进入、答错可重试、�
     env.one('go-bstep', { 'data-step': 'B7' }).click();
     assert.equal(env.view().name, 'work-list');
     assert.equal(env.acts('go-work').length, 6);
-    assert.equal(env.acts('start-ext').length, 3);
+    assert.equal(env.acts('start-ext').length, 4);
     // 回厂
     env.clickAct('nav-home');
     assert.equal(env.view().name, 'home');
@@ -1063,7 +1197,7 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
     }
     // 工单栏：6 张工单待做 + 2 个选做拓展
     assert.equal(env.acts('go-work').length, 6);
-    assert.equal(env.acts('start-ext').length, 3);
+    assert.equal(env.acts('start-ext').length, 4);
     assert.ok(env.text().includes('综合工单'));
     // 回首页 -> B6 已亮灯、B7 可点、出现 6 张工单
     env.clickAct('nav-home');
@@ -1092,7 +1226,7 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
   } finally { env.close(); }
 });
 
-test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 → B7 亮灯；拓展 3 项可选做', async () => {
+test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 → B7 亮灯；拓展 4 项可选做', async () => {
   const env = boot();
   const { D, L, app, Z, doc, win } = env;
   try {
@@ -1336,7 +1470,7 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
     // ---------- 选做拓展：从工单栏点入 ----------
     env.one('go-bstep', { 'data-step': 'B7' }).click();
     assert.equal(env.view().name, 'work-list');
-    for (const ext of D.EXTS.filter((e) => e.kind !== 'twins')) {
+    for (const ext of D.EXTS.filter((e) => e.kind !== 'twins' && e.kind !== 'share')) {
       env.clickAct('start-ext', { 'data-ext': ext.id });
       assert.equal(env.view().name, 'b-play');
       assert.equal(env.view().extId, ext.id);
@@ -1424,7 +1558,36 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
     assert.equal(app.querySelector('.topbar .tb-btn.back').getAttribute('data-act'), 'nav-worklist');
     env.one('b-done-worklist').click();
     assert.equal(env.view().name, 'work-list');
-    assert.equal(app.querySelectorAll('.ext-card.is-done').length, 3, '三张选做卡都应显示已完成');
+    // 第四张选做卡：一样多小工坊 · 平均分（从工单栏进入）
+    const share = D.EXT_BY_ID['ext-share'];
+    Z.spoken.length = 0;
+    env.clickAct('start-ext', { 'data-ext': 'ext-share' });
+    assert.equal(env.view().name, 'share');
+    assert.equal(env.view().extId, 'ext-share');
+    assert.equal(env.view().extFrom, 'work-list');
+    assert.equal(env.view().queue.length, 4);
+    assert.ok(Z.spoken.includes(share.intro) && Z.spoken.includes(share.questions[0].prompt), '进入平均分工坊要读玩法与第一炉要求');
+    assert.equal(app.querySelector('.topbar .tb-btn.back').getAttribute('data-act'), 'nav-worklist');
+    for (let ri = 0; ri < share.questions.length; ri++) {
+      const q = share.questions[ri];
+      assert.equal(env.view().idx, ri);
+      for (let n = 0; n < q.total; n++) env.one('share-to', { 'data-basket': String(n % q.baskets) }).click();
+      assert.equal(env.view().roundSolved, true, q.id + ' 平均分完自动通过');
+      assert.equal(env.state().extSolved[q.id], true, q.id + ' 记入选做进度');
+      assert.ok(app.querySelector('.share-result'));
+      env.one('share-next').click();
+    }
+    assert.equal(env.view().name, 'b-done');
+    assert.equal(env.view().extId, 'ext-share');
+    assert.equal(env.view().extFrom, 'work-list');
+    assert.equal(env.view().fresh, true);
+    assert.equal(env.state().bSolved && Object.keys(env.state().bSolved).length, 0, '平均分游戏不写必做题');
+    assert.equal(app.querySelector('.big-lamp'), null);
+    assert.ok(env.text().includes('选做小挑战'));
+    assert.equal(app.querySelector('.topbar .tb-btn.back').getAttribute('data-act'), 'nav-worklist');
+    env.one('b-done-worklist').click();
+    assert.equal(env.view().name, 'work-list');
+    assert.equal(app.querySelectorAll('.ext-card.is-done').length, 4, '四张选做卡都应显示已完成');
     // 重做拓展：fresh=false
     env.one('start-ext', { 'data-ext': 'ext-ten' }).click();
     assert.equal(env.view().extFrom, 'work-list');
@@ -1667,12 +1830,12 @@ test('语音：没有中文系统声音时回退内置；有中文声音才调�
   } finally { env2.close(); }
 });
 
-test('离线产物：web/index.html 单文件、内嵌 328 条语音、无外链、无未替换占位符', () => {
+test('离线产物：web/index.html 单文件、内嵌 339 条语音、无外链、无未替换占位符', () => {
   const htmlPath = path.join(ROOT, 'web', 'index.html');
   assert.ok(fs.existsSync(htmlPath), '先运行 node tools/build.mjs');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const size = fs.statSync(htmlPath).size;
-  // 至少 4MB（328 条语音内嵌）；单文件
+  // 至少 4MB（339 条语音内嵌）；单文件
   assert.ok(size > 4 * 1024 * 1024, '单文件应内嵌语音，当前 ' + size);
   for (const marker of ['<!--STYLE-->', '<!--DATA-->', '<!--LOGIC-->', '<!--AUDIO-->', '<!--APP-->']) {
     assert.ok(!html.includes(marker), '残留占位符 ' + marker);
@@ -1694,7 +1857,7 @@ test('离线产物：web/index.html 单文件、内嵌 328 条语音、无外链
   assert.deepEqual(externalRefs, [], '发现外链资源');
   assert.ok(!/@import\s+url\(\s*["']?https?:/i.test(html), 'CSS 不应 @import 外网');
   assert.ok(!/url\(\s*["']?https?:\/\//i.test(html), 'CSS 不应引用外网 url()');
-  // 音频清单：328 条，每条有对应 mp3 且大小正常
+  // 音频清单：339 条，每条有对应 mp3 且大小正常
   const audioDir = path.join(ROOT, 'web', 'audio');
   const index = JSON.parse(fs.readFileSync(path.join(audioDir, 'index.json'), 'utf8'));
   assert.equal(Object.keys(index).length, VOICE_COUNT);

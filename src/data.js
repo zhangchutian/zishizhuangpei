@@ -447,6 +447,18 @@
         { id: 'ext-twin-3', type: 'twins', a: 3, b: 4, answer: 7, doneSay: '3 加 4 等于 7，答对啦！' },
         { id: 'ext-twin-4', type: 'twins', a: 7, b: 2, answer: 9, doneSay: '7 加 2 等于 9，答对啦！' }
       ]
+    },
+    {
+      id: 'ext-share', name: '一样多小工坊 · 平均分', icon: '🧺', kind: 'share',
+      intro: '一样多小工坊。把料盘里的木料或点心，一样多地分进每个筐里。点一下筐就放一个，点筐下面的拿回，可以把料拿回来重新分。',
+      unevenSay: '每个筐要一样多哦。点筐下面的拿回，把料拿回来再调一调。',
+      doneSay: '每一炉都分得一样多，小师傅真棒！',
+      questions: [
+        { id: 'ext-share-1', type: 'share', item: 'wood', total: 6, baskets: 2, each: 3, prompt: '6 块木料，一样多地分到 2 个筐里。', doneSay: '6 块木料，分到 2 个筐，每筐 3 块，一样多！' },
+        { id: 'ext-share-2', type: 'share', item: 'dot', total: 8, baskets: 2, each: 4, prompt: '8 个点心，一样多地分到 2 个筐里。', doneSay: '8 个点心，分到 2 个筐，每筐 4 个，一样多！' },
+        { id: 'ext-share-3', type: 'share', item: 'wood', total: 6, baskets: 3, each: 2, prompt: '6 块木料，一样多地分到 3 个筐里。', doneSay: '6 块木料，分到 3 个筐，每筐 2 块，一样多！' },
+        { id: 'ext-share-4', type: 'share', item: 'dot', total: 9, baskets: 3, each: 3, prompt: '9 个点心，一样多地分到 3 个筐里。', doneSay: '9 个点心，分到 3 个筐，每筐 3 个，一样多！' }
+      ]
     }
   ];
   const EXT_BY_ID = {};
@@ -521,12 +533,21 @@
       (w.hands.finishSay || []).forEach(add);
     });
     EXTS.forEach(function (e) {
+      if (e.kind === 'share') return;
       add(e.say);
       e.questions.forEach(function (q) { add(q.prompt); add(q.doneSay); });
     });
     Object.keys(LINES).forEach(function (k) { add(LINES[k]); });
     PRAISE.forEach(add);
-    EXTS.forEach(function (e) { add(e.intro); add(e.doneSay); });
+    EXTS.forEach(function (e) {
+      if (e.kind === 'share') return;
+      add(e.intro); add(e.doneSay);
+    });
+    const shareExt = EXT_BY_ID['ext-share'];
+    if (shareExt) {
+      add(shareExt.intro); add(shareExt.doneSay); add(shareExt.unevenSay);
+      shareExt.questions.forEach(function (q) { add(q.prompt); add(q.doneSay); });
+    }
     return uniq(out);
   }
 

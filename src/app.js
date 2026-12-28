@@ -432,7 +432,7 @@
     for (let i = 0; i < ext.questions.length; i++) pips += '<i class="' + (i < n ? 'on' : '') + '"></i>';
     return '<button class="ext-card' + (done ? ' is-done' : '') + '" data-act="start-ext" data-ext="' + ext.id + '">'
       + '<span class="ext-ico" aria-hidden="true">' + ext.icon + '</span>'
-      + '<span class="ext-info"><b>' + esc(ext.name) + '</b><small>' + (ext.kind === 'twins' ? '找朋友 · 不算必做' : '选做 · 不算必做') + '</small><span class="ext-pips">' + pips + '</span></span>'
+      + '<span class="ext-info"><b>' + esc(ext.name) + '</b><small>' + (ext.kind === 'twins' ? '找朋友 · 不算必做' : (ext.kind === 'share' ? '平均分 · 不算必做' : '选做 · 不算必做')) + '</small><span class="ext-pips">' + pips + '</span></span>'
       + (done ? '<span class="wo-stamp">' + ICON.check + '</span>' : '')
       + '</button>';
   }
@@ -718,6 +718,7 @@
   function startExt(extId, from) {
     const ext = D.EXT_BY_ID[extId];
     if (ext.kind === 'twins') { startTwins(ext, from); return; }
+    if (ext.kind === 'share') { startShare(ext, from); return; }
     const queue = L.extQueue(S, extId).map(function (q) { return q.id; });
     const wasLit = ext.questions.every(function (q) { return !!S.extSolved[q.id]; });
     show({ name: 'b-play', stepId: null, extId: extId, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, calcSwapped: false, wasLit: wasLit, extFrom: from === 'work-list' ? 'work-list' : 'home' });
@@ -1237,6 +1238,179 @@
       shakeEl(el);
       SFX.soft();
       Speech.say(L.retryFor('twins:' + view.wrong));
+    }
+  }
+
+  /* ============================================================
+   * 一样多小工坊 · 平均分
+   * 一炉一炉来：料盘里有木料或点心，点一个筐就放一份。
+   * 可以点「拿回一块」退回料盘；全部放完后才检查是不是每筐一样多。
+   * 分得一样多就记入 extSolved；不要求先会除法或乘法口诀。
+   * ============================================================ */
+  function currentShareQuestion() {
+    if (!view || view.name !== 'share') return null;
+    const ext = D.EXT_BY_ID[view.extId || 'ext-share'];
+    const id = view.queue[view.idx];
+    return ext.questions.find(function (q) { return q.id === id; }) || null;
+  }
+  function shareRoundState(q) {
+    return {
+      tray: Array.from({ length: q.total }, function (_, i) { return i; }),
+      baskets: Array.from({ length: q.baskets }, function () { return []; })
+    };
+  }
+  function startShare(ext, from) {
+    const wasLit = ext.questions.every(function (q) { return !!S.extSolved[q.id]; });
+    const remaining = ext.questions.filter(function (q) { return !S.extSolved[q.id]; });
+    const active = remaining.length ? remaining : ext.questions.slice();
+    const q = active[0];
+    const st = shareRoundState(q);
+    show({
+      name: 'share', extId: ext.id, extFrom: from === 'work-list' ? 'work-list' : 'home', wasLit: wasLit,
+      queue: active.map(function (x) { return x.id; }), idx: 0, roundSolved: false, lastUneven: false, wrong: 0,
+      tray: st.tray, baskets: st.baskets
+    });
+    Speech.saySeq([ext.intro, q.prompt]);
+  }
+  function shareTokenHtml(item) {
+    return '<span class="share-token ' + item + '" aria-hidden="true">'
+      + (item === 'wood' ? '<span class="wood-glyph">木</span>' : '<span class="dot-glyph"></span>')
+      + '</span>';
+  }
+  function renderShare() {
+    const q = currentShareQuestion();
+    if (!q) return renderHome();
+    const ext = D.EXT_BY_ID[view.extId || 'ext-share'];
+    const backAct = view.extFrom === 'work-list' ? 'nav-worklist' : 'nav-home';
+    const solved = !!view.roundSolved;
+    const itemName = q.item === 'wood' ? '木料' : '点心';
+    const unit = q.item === 'wood' ? '块' : '个';
+    const tray = view.tray || [];
+    const baskets = view.baskets || [];
+    const placedCount = baskets.reduce(function (sum, arr) { return sum + arr.length; }, 0);
+    const roundNo = ext.questions.findIndex(function (x) { return x.id === q.id; }) + 1;
+    const pips = ext.questions.map(function (x) {
+      const done = !!S.extSolved[x.id] || (solved && x.id === q.id);
+      return '<i class="' + (done ? 'done' : (x.id === q.id ? 'cur' : '')) + '"></i>';
+    }).join('');
+    const trayHtml = tray.length
+      ? tray.map(function () { return shareTokenHtml(q.item); }).join('')
+      : '<span class="share-tray-empty">' + (solved ? '料盘空啦，每个筐一样多！' : '料盘空啦，看看是不是每个筐一样多') + '</span>';
+    const basketsHtml = baskets.map(function (arr, i) {
+      const n = arr.length;
+      let cls = 'share-basket';
+      if (solved) cls += ' is-full-ok';
+      else if (view.lastUneven) {
+        if (n > q.each) cls += ' is-over';
+        else if (n < q.each) cls += ' is-short';
+      }
+      const disabled = solved || !tray.length;
+      const pieces = n ? arr.map(function () { return shareTokenHtml(q.item); }).join('') : '<span class="share-basket-empty">空空的</span>';
+      const hint = solved ? '一样多' : (tray.length ? '点一下放一' + unit : '再看一看');
+      const label = '第 ' + (i + 1) + ' 个筐，现在有 ' + n + ' ' + unit + (solved ? '，已经一样多' : (tray.length ? '，点一下放一' + unit : '，料盘已空'));
+      const back = !solved && n
+        ? '<button type="button" class="share-back" data-act="share-take" data-basket="' + i + '" aria-label="从第 ' + (i + 1) + ' 个筐拿回一' + unit + '"><span aria-hidden="true">↩</span> 拿回一' + unit + '</button>'
+        : '';
+      return '<div class="share-basket-wrap">'
+        + '<button type="button" class="' + cls + '" data-act="share-to" data-basket="' + i + '"' + (disabled ? ' disabled' : '') + ' aria-label="' + label + '">'
+        + '<span class="share-basket-tag">筐 ' + (i + 1) + '</span>'
+        + '<span class="share-basket-count" aria-hidden="true">' + n + '</span>'
+        + '<span class="share-basket-items" aria-hidden="true">' + pieces + '</span>'
+        + '<span class="share-drop-hint" aria-hidden="true">' + hint + '</span>'
+        + '</button>' + back + '</div>';
+    }).join('');
+    let result = '';
+    if (solved) {
+      const groups = Array.from({ length: q.baskets }, function (_, i) {
+        return '<span class="share-result-pill">筐 ' + (i + 1) + ' <b>' + q.each + '</b> ' + unit + '</span>';
+      }).join('');
+      const final = view.idx + 1 >= view.queue.length;
+      result = '<div class="game-result share-result success-panel compact" role="status"><div class="success-flash">' + esc(q.doneSay) + '</div><div class="share-result-groups">' + groups + '<em>每筐一样多</em></div><div class="success-actions"><button type="button" class="btn primary" data-act="share-next">' + (final ? '完成 →' : '下一炉 →') + '</button><button type="button" class="btn soft" data-act="' + backAct + '">' + (backAct === 'nav-worklist' ? '回工单栏' : '回首页') + '</button></div></div>';
+    }
+    let tip = '点一下筐，就放一' + unit + '；点「拿回一' + unit + '」可以放回料盘再分。';
+    if (view.lastUneven) tip = '还不一样多：哪个筐多了、哪个筐少了？点「拿回一' + unit + '」再分分看，或者全部倒回料盘。';
+    else if (!tray.length && !solved) tip = '料盘空啦，看看每个筐是不是一样多。';
+    const controls = solved ? '' : '<div class="share-controls">'
+      + (placedCount ? '<button type="button" class="share-reset" data-act="share-reset">全部倒回料盘</button>' : '')
+      + '<div class="share-tip' + (view.lastUneven ? ' is-warn' : '') + '" role="status">' + tip + '</div></div>';
+    return '<div class="screen share-screen">'
+      + topbar(ext.name, backAct, { say: false })
+      + '<main class="screen-body share-body">'
+      + '<div class="play-pips share-pips" aria-hidden="true">' + pips + '</div>'
+      + promptCard(q.prompt)
+      + '<div class="game-meter share-meter" role="status" aria-live="polite">第 ' + roundNo + ' / ' + ext.questions.length + ' 炉 · 料盘还剩 <b>' + tray.length + '</b> ' + unit + ' · 共 ' + q.baskets + ' 个筐</div>'
+      + result
+      + '<div class="share-stage' + (solved ? ' is-done' : '') + '">'
+      + '<div class="share-tray-wrap"><div class="share-tray-label">料盘 · ' + itemName + '</div><div class="share-tray' + (tray.length ? '' : ' is-empty') + '">' + trayHtml + '</div></div>'
+      + '<div class="share-baskets" style="--baskets:' + q.baskets + '">' + basketsHtml + '</div>'
+      + '</div>' + controls
+      + '</main></div>';
+  }
+  function checkShareCompletion() {
+    const q = currentShareQuestion();
+    if (!q) return;
+    const equal = view.tray.length === 0 && view.baskets.every(function (arr) { return arr.length === q.each; });
+    if (equal) {
+      view.roundSolved = true;
+      view.lastUneven = false;
+      L.markExt(S, q.id);
+      save();
+      focusSelOnce = '.share-result .btn.primary';
+      render();
+      SFX.good();
+      Speech.saySeq([q.doneSay, D.LINES.opNext]);
+    } else {
+      view.lastUneven = true;
+      view.wrong++;
+      render();
+      SFX.soft();
+      Speech.say(D.EXT_BY_ID[view.extId || 'ext-share'].unevenSay);
+    }
+  }
+  function shareTo(idx) {
+    if (view.name !== 'share' || view.roundSolved || !Number.isInteger(idx) || !view.baskets[idx] || !view.tray.length) return;
+    view.baskets[idx].push(view.tray.shift());
+    view.lastUneven = false;
+    SFX.tap();
+    if (!view.tray.length) checkShareCompletion();
+    else render();
+  }
+  function shareTake(idx) {
+    if (view.name !== 'share' || view.roundSolved || !Number.isInteger(idx) || !view.baskets[idx] || !view.baskets[idx].length) return;
+    view.tray.push(view.baskets[idx].pop());
+    view.tray.sort(function (a, b) { return a - b; });
+    view.lastUneven = false;
+    SFX.tap();
+    render();
+  }
+  function shareReset() {
+    if (view.name !== 'share' || view.roundSolved) return;
+    const q = currentShareQuestion();
+    if (!q) return;
+    const st = shareRoundState(q);
+    view.tray = st.tray;
+    view.baskets = st.baskets;
+    view.lastUneven = false;
+    SFX.tap();
+    render();
+  }
+  function shareNext() {
+    if (view.name !== 'share' || !view.roundSolved) return;
+    if (view.idx + 1 < view.queue.length) {
+      view.idx++;
+      const q = currentShareQuestion();
+      const st = shareRoundState(q);
+      view.tray = st.tray;
+      view.baskets = st.baskets;
+      view.roundSolved = false;
+      view.lastUneven = false;
+      view.wrong = 0;
+      focusSelOnce = '.share-basket';
+      render();
+      SFX.tap();
+      Speech.say(q.prompt);
+    } else {
+      finishBSession();
     }
   }
 
@@ -2244,7 +2418,7 @@
     const act = el.getAttribute('data-act');
     if (!act) return '';
     let sel = attrFocusSel('data-act', act);
-    ['data-fkey', 'data-val', 'data-idx', 'data-side', 'data-id', 'data-wo', 'data-ext', 'data-gid', 'data-ch', 'data-kind', 'data-line', 'data-step', 'data-table', 'data-tok', 'data-part'].forEach(function (name) {
+    ['data-fkey', 'data-val', 'data-idx', 'data-side', 'data-id', 'data-basket', 'data-wo', 'data-ext', 'data-gid', 'data-ch', 'data-kind', 'data-line', 'data-step', 'data-table', 'data-tok', 'data-part'].forEach(function (name) {
       const v = el.getAttribute(name);
       if (v !== null && v !== '') sel += attrFocusSel(name, v);
     });
@@ -2318,6 +2492,10 @@
       if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
       return pick('.twin-card:not(.is-matched):not([disabled])') || pick('.tb-btn.back');
     }
+    if (view.name === 'share') {
+      if (view.roundSolved) return pick('.share-result .btn.primary') || pick('.share-result .btn');
+      return pick('.share-basket:not([disabled])') || pick('.share-back') || pick('.share-reset') || pick('.tb-btn.back');
+    }
     return pick('.tb-title') || pick('.tb-btn.back');
   }
   function applyRenderFocus(prev, forced) {
@@ -2357,6 +2535,7 @@
       case 'game-memory': html = renderMemory(); break;
       case 'game-stack': html = renderStack(); break;
       case 'twins': html = renderTwins(); break;
+      case 'share': html = renderShare(); break;
       default: html = renderHome();
     }
     app.innerHTML = html;
@@ -2444,6 +2623,11 @@
       case 'game-memory': return view.phase === 'done' ? [D.LINES.gameMemoryDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameMemoryIntro];
       case 'game-stack': return view.phase === 'done' ? [D.LINES.gameStackDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameStackIntro];
       case 'twins': return view.done ? [D.EXT_BY_ID[view.extId].doneSay, D.EXT_BY_ID[view.extId].intro] : [D.EXT_BY_ID[view.extId].intro];
+      case 'share': {
+        const sq = currentShareQuestion();
+        const se = D.EXT_BY_ID[view.extId || 'ext-share'];
+        return sq ? (view.roundSolved ? [sq.doneSay, se.intro] : [sq.prompt, se.intro]) : [];
+      }
       default: return [];
     }
   }
@@ -2665,6 +2849,10 @@
         }
         case 'twin-pick': pickTwin(el); break;
         case 'twins-finish': if (view.name === 'twins' && view.done) finishBSession(); break;
+        case 'share-to': shareTo(Number(el.getAttribute('data-basket'))); break;
+        case 'share-take': shareTake(Number(el.getAttribute('data-basket'))); break;
+        case 'share-reset': shareReset(); break;
+        case 'share-next': shareNext(); break;
         case 'parent-tap': {
           if (parentHoldFired) { parentHoldFired = false; break; }
           /* 读屏/辅助技术的合成 click 没有 pointerdown，没法做 800ms 长按；按非指针激活直接进家长页。 */
@@ -3257,6 +3445,7 @@
     else if (view.name === 'work-play' || view.name === 'work-list' || view.name === 'parts') goHome();
     else if (view.name === 'parent') goHome();
     else if (view.name === 'twins') { if (view.extFrom === 'work-list') goWorkList(); else goHome(); }
+    else if (view.name === 'share') { if (view.extFrom === 'work-list') goWorkList(); else goHome(); }
     else if (view.name === 'game-bubble' || view.name === 'game-memory' || view.name === 'game-stack') goHome();
     else if (view.name === 'b-done') { if (view.extId && view.extFrom === 'work-list') goWorkList(); else goHome(); }
   });
