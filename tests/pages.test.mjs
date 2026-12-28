@@ -45,7 +45,7 @@ test('在线发布产物：首屏轻量且不内嵌语音，全部 MP3 按清单
     const manifest = JSON.parse(match[1]);
     const sourceIndex = JSON.parse(fs.readFileSync(path.join(AUDIO, 'index.json'), 'utf8'));
     const audioCount = Object.keys(sourceIndex).length;
-    assert.equal(audioCount, 326);
+    assert.equal(audioCount, 328);
     assert.equal(Object.keys(manifest).length, audioCount);
     for (const [text, file] of Object.entries(sourceIndex)) {
       assert.equal(manifest[text], file, '清单里的文件名应与语音索引一致：' + text);
@@ -99,15 +99,15 @@ test('在线发布产物：轻量页面能启动，点读时请求对应的外�
     assert.equal(Z.getView().name, 'home');
     assert.equal(doc.querySelectorAll('#app .a-card').length, 3);
     assert.equal(doc.querySelectorAll('#app .step-btn').length, 7);
-    assert.equal(doc.querySelectorAll('#app .ext-card').length, 2);
+    assert.equal(doc.querySelectorAll('#app .ext-card').length, 3);
     assert.equal(Object.keys(win.ZSZP_AUDIO || {}).length, 0);
-    assert.equal(Object.keys(win.ZSZP_AUDIO_FILES || {}).length, 326);
+    assert.equal(Object.keys(win.ZSZP_AUDIO_FILES || {}).length, 328);
 
     Z.openParent();
     await sleep(80);
     const parentText = doc.querySelector('#app').textContent;
     assert.ok(parentText.includes('内置语音（在线）'));
-    assert.ok(parentText.includes('内置语音：326 条预录，用到哪条加载哪条。'));
+    assert.ok(parentText.includes('内置语音：328 条预录，用到哪条加载哪条。'));
     assert.ok(!parentText.includes('断网也能用'));
     assert.deepEqual(audio.created, ['audio/' + win.ZSZP_AUDIO_FILES[Z.D.LINES.parentIn]], '进入家长页只应加载开场白这一条');
     const beforeClick = audio.created.length;

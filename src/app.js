@@ -432,7 +432,7 @@
     for (let i = 0; i < ext.questions.length; i++) pips += '<i class="' + (i < n ? 'on' : '') + '"></i>';
     return '<button class="ext-card' + (done ? ' is-done' : '') + '" data-act="start-ext" data-ext="' + ext.id + '">'
       + '<span class="ext-ico" aria-hidden="true">' + ext.icon + '</span>'
-      + '<span class="ext-info"><b>' + esc(ext.name) + '</b><small>选做 · 不算必做</small><span class="ext-pips">' + pips + '</span></span>'
+      + '<span class="ext-info"><b>' + esc(ext.name) + '</b><small>' + (ext.kind === 'twins' ? '找朋友 · 不算必做' : '选做 · 不算必做') + '</small><span class="ext-pips">' + pips + '</span></span>'
       + (done ? '<span class="wo-stamp">' + ICON.check + '</span>' : '')
       + '</button>';
   }
@@ -717,6 +717,7 @@
 
   function startExt(extId, from) {
     const ext = D.EXT_BY_ID[extId];
+    if (ext.kind === 'twins') { startTwins(ext, from); return; }
     const queue = L.extQueue(S, extId).map(function (q) { return q.id; });
     const wasLit = ext.questions.every(function (q) { return !!S.extSolved[q.id]; });
     show({ name: 'b-play', stepId: null, extId: extId, queue: queue, idx: 0, solved: false, wrong: 0, countTaps: [], place: [], showPairs: false, calcSwapped: false, wasLit: wasLit, extFrom: from === 'work-list' ? 'work-list' : 'home' });
@@ -1099,6 +1100,144 @@
       + '</div>'
       + '<div class="answer-area">' + answerArea + '</div>'
       + '</main></div>';
+  }
+
+  /* ============================================================
+   * 双胞胎算式 · 找朋友
+   * 左边是原来的加法算式，右边是交换两个数后的算式。
+   * 同一对用两个点组颜色表示：两堆只是换了位置，总数（点子数）不变。
+   * 找到一对就把这一对记入 extSolved；只算选做进度，不算必做亮灯。
+   * ============================================================ */
+  function twinQuestion(id) {
+    const ext = D.EXT_BY_ID['ext-twins'];
+    return ext.questions.find(function (q) { return q.id === id; }) || null;
+  }
+  function shuffleTwins(items, seed) {
+    const a = items.slice();
+    const rnd = D.mulberry32(seed >>> 0);
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function startTwins(ext, from) {
+    const wasLit = ext.questions.every(function (q) { return !!S.extSolved[q.id]; });
+    const remaining = ext.questions.filter(function (q) { return !S.extSolved[q.id]; });
+    const active = remaining.length ? remaining : ext.questions.slice();
+    const left = active.slice().sort(function (a, b) { return a.answer - b.answer || a.a - b.a; });
+    let right = shuffleTwins(left, ((Date.now() & 0x7fffffff) ^ D.hashStr('twins-deal:' + left.map(function (q) { return q.id; }).join(','))) >>> 0);
+    if (right.length > 1 && right.every(function (q, i) { return q.id === left[i].id; })) right = right.slice(1).concat(right.slice(0, 1));
+    show({
+      name: 'twins', extId: ext.id, extFrom: from === 'work-list' ? 'work-list' : 'home', wasLit: wasLit,
+      left: left.map(function (q) { return q.id; }), right: right.map(function (q) { return q.id; }),
+      selected: null, matched: [], lastMatch: null, wrong: 0, done: false
+    });
+    Speech.say(ext.intro);
+  }
+  function twinPipsHtml(color, n) {
+    let out = '';
+    for (let i = 0; i < n; i++) out += '<i class="twin-pip ' + color + '"></i>';
+    return out;
+  }
+  function twinCardHtml(side, q, v) {
+    const matched = (v.matched || []).indexOf(q.id) >= 0;
+    const selected = !!v.selected && v.selected.side === side && v.selected.id === q.id;
+    const right = side === 'right';
+    const first = right ? q.b : q.a;
+    const second = right ? q.a : q.b;
+    /* 橙色那一堆永远是原来的第一个数，蓝色那一堆永远是第二个数。
+     * 右边的卡片只是把两堆换到左右两边，颜色、颗数都不变。 */
+    const firstColor = right ? 'b' : 'a';
+    const secondColor = right ? 'a' : 'b';
+    const label = first + ' 加 ' + second + (matched ? '，已经找到双胞胎朋友' : '，还没找到朋友');
+    return '<button type="button" class="twin-card twin-' + side + (selected ? ' is-selected' : '') + (matched ? ' is-matched' : '') + '" data-act="twin-pick" data-side="' + side + '" data-id="' + q.id + '"' + (matched ? ' disabled' : '') + ' aria-label="' + label + '" aria-pressed="' + (selected ? 'true' : 'false') + '">'
+      + '<span class="twin-eq"><b class="twin-num ' + firstColor + '">' + first + '</b><i>＋</i><b class="twin-num ' + secondColor + '">' + second + '</b><i class="twin-eq-mark">＝</i><b class="twin-sum">?</b></span>'
+      + '<span class="twin-pics" aria-hidden="true"><span class="twin-pic-group">' + twinPipsHtml(firstColor, first) + '</span><i>＋</i><span class="twin-pic-group">' + twinPipsHtml(secondColor, second) + '</span></span>'
+      + (matched ? '<span class="twin-check" aria-hidden="true">✓</span>' : '')
+      + '</button>';
+  }
+  function renderTwins() {
+    const ext = D.EXT_BY_ID[view.extId || 'ext-twins'];
+    const backAct = view.extFrom === 'work-list' ? 'nav-worklist' : 'nav-home';
+    const matched = view.matched || [];
+    const total = (view.left || []).length;
+    const done = !!view.done || matched.length >= total;
+    let content = '';
+    if (done) {
+      const summary = ext.questions.map(function (q) {
+        return '<div class="twin-summary-item"><span><b>' + q.a + '</b> ＋ <b>' + q.b + '</b></span><i aria-hidden="true">⇄</i><span><b>' + q.b + '</b> ＋ <b>' + q.a + '</b></span><em>都是 ' + q.answer + '</em></div>';
+      }).join('');
+      content = '<div class="game-result twins-result success-panel compact" role="status"><div class="twins-party" aria-hidden="true">👯</div><div class="success-flash">' + esc(ext.doneSay) + '</div><div class="twins-summary" aria-label="找到的双胞胎算式">' + summary + '</div><div class="success-actions"><button type="button" class="btn primary" data-act="twins-finish">完成 →</button><button type="button" class="btn soft" data-act="' + backAct + '">' + (backAct === 'nav-worklist' ? '回工单栏' : '回首页') + '</button></div></div>';
+    } else {
+      const leftHtml = (view.left || []).map(function (id) { return twinCardHtml('left', twinQuestion(id), view); }).join('');
+      const rightHtml = (view.right || []).map(function (id) { return twinCardHtml('right', twinQuestion(id), view); }).join('');
+      let cheer = '';
+      if (view.lastMatch) {
+        const q = twinQuestion(view.lastMatch);
+        cheer = '<div class="twins-cheer" role="status"><span class="twin-cheer-eq"><b>' + q.a + '</b> ＋ <b>' + q.b + '</b></span><span class="twin-cheer-arrow" aria-hidden="true">⇄</span><span class="twin-cheer-eq"><b>' + q.b + '</b> ＋ <b>' + q.a + '</b></span><span class="twin-cheer-total">都是 <b>' + q.answer + '</b></span></div>';
+      }
+      const tip = view.selected ? '再点另一边的一张卡，找出它的双胞胎朋友。' : '先点左边的一张算式卡，再去右边找朋友。';
+      content = '<div class="game-meter twins-meter" role="status" aria-live="polite">已找到 <b>' + matched.length + '</b> / ' + total + ' 对双胞胎</div>'
+        + cheer
+        + '<div class="twins-board">'
+        + '<div class="twins-col twins-col-left"><div class="twins-col-tag"><span aria-hidden="true">①</span> 左边 · 先选一张</div>' + leftHtml + '</div>'
+        + '<div class="twins-col twins-col-right"><div class="twins-col-tag"><span aria-hidden="true">②</span> 右边 · 找朋友</div>' + rightHtml + '</div>'
+        + '</div>'
+        + '<div class="twins-tip" role="status">' + tip + '</div>';
+    }
+    return '<div class="screen twins-screen">'
+      + topbar('双胞胎算式 · 找朋友', backAct, { say: false })
+      + '<main class="screen-body twins-body">'
+      + promptCard(ext.intro)
+      + content
+      + '</main></div>';
+  }
+  function pickTwin(el) {
+    if (view.name !== 'twins' || view.done) return;
+    const side = el.getAttribute('data-side');
+    const id = el.getAttribute('data-id');
+    const q = twinQuestion(id);
+    if (!q || (view.matched || []).indexOf(id) >= 0) return;
+    const sel = view.selected;
+    if (!sel || sel.side === side) {
+      if (sel && sel.id === id) {
+        view.selected = null;
+        render();
+        return;
+      }
+      view.selected = { side: side, id: id };
+      view.lastMatch = null;
+      render();
+      SFX.tap();
+      return;
+    }
+    if (sel.id === id) {
+      /* 左右各一张、编号相同：两个数换了位置，总数仍是同一个。 */
+      view.matched.push(id);
+      view.selected = null;
+      view.lastMatch = id;
+      view.wrong = 0;
+      L.markExt(S, id);
+      save();
+      if (view.matched.length >= view.left.length) {
+        view.done = true;
+        focusSelOnce = '.game-result .btn.primary';
+        render();
+        SFX.good();
+        Speech.saySeq([q.doneSay, D.LINES.addSwap, D.EXT_BY_ID[view.extId].doneSay, D.LINES.opNext]);
+      } else {
+        focusSelOnce = '.twin-card:not(.is-matched)';
+        render();
+        SFX.good();
+        Speech.saySeq([q.doneSay, D.LINES.addSwap]);
+      }
+    } else {
+      view.wrong++;
+      shakeEl(el);
+      SFX.soft();
+      Speech.say(L.retryFor('twins:' + view.wrong));
+    }
   }
 
   function renderBDone() {
@@ -2105,7 +2244,7 @@
     const act = el.getAttribute('data-act');
     if (!act) return '';
     let sel = attrFocusSel('data-act', act);
-    ['data-fkey', 'data-val', 'data-idx', 'data-side', 'data-wo', 'data-ext', 'data-gid', 'data-ch', 'data-kind', 'data-line', 'data-step', 'data-table', 'data-tok', 'data-part'].forEach(function (name) {
+    ['data-fkey', 'data-val', 'data-idx', 'data-side', 'data-id', 'data-wo', 'data-ext', 'data-gid', 'data-ch', 'data-kind', 'data-line', 'data-step', 'data-table', 'data-tok', 'data-part'].forEach(function (name) {
       const v = el.getAttribute(name);
       if (v !== null && v !== '') sel += attrFocusSel(name, v);
     });
@@ -2175,6 +2314,10 @@
       if (view.phase === 'clear' || view.phase === 'done') return pick('.game-result .btn.primary') || pick('.game-result .btn');
       return pick('.stack-release:not([disabled])') || pick('.stack-stage:not([disabled])') || pick('.tb-btn.back');
     }
+    if (view.name === 'twins') {
+      if (view.done) return pick('.game-result .btn.primary') || pick('.game-result .btn');
+      return pick('.twin-card:not(.is-matched):not([disabled])') || pick('.tb-btn.back');
+    }
     return pick('.tb-title') || pick('.tb-btn.back');
   }
   function applyRenderFocus(prev, forced) {
@@ -2213,6 +2356,7 @@
       case 'game-bubble': html = renderBubble(); break;
       case 'game-memory': html = renderMemory(); break;
       case 'game-stack': html = renderStack(); break;
+      case 'twins': html = renderTwins(); break;
       default: html = renderHome();
     }
     app.innerHTML = html;
@@ -2299,6 +2443,7 @@
       case 'game-bubble': return view.phase === 'done' ? [D.LINES.gameBubbleDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameBubbleIntro];
       case 'game-memory': return view.phase === 'done' ? [D.LINES.gameMemoryDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameMemoryIntro];
       case 'game-stack': return view.phase === 'done' ? [D.LINES.gameStackDone, D.LINES.gameIntro] : view.phase === 'clear' ? [D.LINES.gameIntro] : [D.LINES.gameStackIntro];
+      case 'twins': return view.done ? [D.EXT_BY_ID[view.extId].doneSay, D.EXT_BY_ID[view.extId].intro] : [D.EXT_BY_ID[view.extId].intro];
       default: return [];
     }
   }
@@ -2518,6 +2663,8 @@
           startExt(el.getAttribute('data-ext'), from);
           break;
         }
+        case 'twin-pick': pickTwin(el); break;
+        case 'twins-finish': if (view.name === 'twins' && view.done) finishBSession(); break;
         case 'parent-tap': {
           if (parentHoldFired) { parentHoldFired = false; break; }
           /* 读屏/辅助技术的合成 click 没有 pointerdown，没法做 800ms 长按；按非指针激活直接进家长页。 */
@@ -3109,6 +3256,7 @@
     else if (view.name === 'b-play') { if (view.extId) { if (view.extFrom === 'work-list') goWorkList(); else goHome(); } else goHome(); }
     else if (view.name === 'work-play' || view.name === 'work-list' || view.name === 'parts') goHome();
     else if (view.name === 'parent') goHome();
+    else if (view.name === 'twins') { if (view.extFrom === 'work-list') goWorkList(); else goHome(); }
     else if (view.name === 'game-bubble' || view.name === 'game-memory' || view.name === 'game-stack') goHome();
     else if (view.name === 'b-done') { if (view.extId && view.extFrom === 'work-list') goWorkList(); else goHome(); }
   });

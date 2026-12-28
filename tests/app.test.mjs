@@ -27,8 +27,8 @@ const { JSDOM, VirtualConsole } = loadJsdom();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // B 线“数一数”题的正确答案在 count 字段，其余题在 answer 字段
 const answerOfB = (q) => (q.type === 'count' ? q.count : q.answer);
-// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈、分组开场白和加法交换提示，共 326 条（唯一文本）
-const VOICE_COUNT = 326;
+// 本轮教学/内容修订后新增了操作提示、成功反馈、配对反馈、分组开场白、加法交换提示和双胞胎玩法，共 328 条（唯一文本）
+const VOICE_COUNT = 328;
 
 /* ------------------------------------------------------------------ */
 /* 测试小工具：每个用例一个独立的 jsdom 窗口                              */
@@ -157,9 +157,12 @@ test('数据与规则层：内容完整、解锁/亮灯规则、队列与存档'
     for (const id of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6']) assert.equal(D.B_BY_ID[id].questions.length, 8, id);
     assert.equal(D.B_BY_ID.B7.questions.length, 0);
     assert.equal(D.WORK_ORDERS.length, 6);
-    assert.equal(D.EXTS.length, 2);
+    assert.equal(D.EXTS.length, 3);
     assert.equal(D.EXT_BY_ID['ext-moreless'].questions.length, 6);
     assert.equal(D.EXT_BY_ID['ext-ten'].questions.length, 6);
+    assert.equal(D.EXT_BY_ID['ext-twins'].questions.length, 4);
+    assert.equal(D.EXT_BY_ID['ext-twins'].kind, 'twins');
+    assert.deepEqual(Array.from(D.EXT_BY_ID['ext-twins'].questions, (q) => [q.a, q.b, q.answer]), [[1, 2, 3], [2, 3, 5], [3, 4, 7], [7, 2, 9]], '双胞胎卡应是四组交换对子');
     // 题目 id 全局唯一，答案合法
     const ids = new Set();
     for (const q of D.A_QUESTIONS) {
@@ -213,6 +216,7 @@ test('数据与规则层：内容完整、解锁/亮灯规则、队列与存档'
     assert.ok(b5.every((q) => !/左边|右边/.test(q.prompt)), 'B5 题面不绑左右位置，换一换后原来的题面仍然成立');
     assert.ok(D.LINES.opChoose && D.LINES.opNumber && D.LINES.opWorkChar && D.LINES.opCount && D.LINES.opCompare && D.LINES.opDrag && D.LINES.opSplit && D.LINES.opCalc && D.LINES.opNext && D.LINES.pairReady, '操作提示和下一步语音都应有文案');
     assert.equal(D.LINES.addSwap, '两堆换一换，合起来还是一样多。', '要有一句专门讲清交换位置不改变总数的语音');
+    assert.ok(D.EXT_BY_ID['ext-twins'].intro.includes('双胞胎算式') && D.EXT_BY_ID['ext-twins'].doneSay.includes('四对'), '双胞胎游戏应有开场和完成文案');
     assert.ok(D.WO_BY_ID.w6.hands.say.includes('先点品的一块，再点明的一块'), 'W6 动手前先教孩子怎么配对');
     assert.ok(!/自动.*配对|多出来的 口 在这里/.test(D.WO_BY_ID.w6.hands.say), 'W6 不再替孩子指认多出来的那块');
 
@@ -351,7 +355,7 @@ test('首页：三条 A 线入口、7 级台阶、锁着的台阶不可进、长
     assert.equal(env.acts('go-agroup').length, 3);
     assert.equal(env.acts('go-bstep').length, 7);
     assert.equal(app.querySelector('.wo-grid'), null, '初始不显示综合工单');
-    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 2, '首页一开始就有两张选做小挑战');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 3, '首页一开始就有三张选做小挑战');
     // B1 开着，B2 锁着
     assert.ok(env.one('go-bstep', { 'data-step': 'B1' }).classList.contains('is-open'));
     assert.ok(env.one('go-bstep', { 'data-step': 'B2' }).classList.contains('is-locked'));
@@ -406,7 +410,7 @@ test('选做小挑战：首页从一开始就能玩，退出/完成回首页，�
     assert.equal(L.isWorkOpen(S), false, '初始工单应锁着');
     assert.equal(app.querySelector('.wo-grid'), null, '初始不显示综合工单');
     assert.ok(env.one('go-bstep', { 'data-step': 'B7' }).classList.contains('is-locked'));
-    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 2, '首页常驻两张选做卡');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 3, '首页常驻三张选做卡');
     assert.ok(env.text().includes('选做小挑战'));
     assert.ok(env.text().includes('不算必做'));
 
@@ -484,6 +488,132 @@ test('选做小挑战：首页从一开始就能玩，退出/完成回首页，�
     env.one('go-bstep', { 'data-step': 'B7' }).click();
     assert.equal(env.view().name, 'home');
     assert.ok(env.toastEl.textContent.includes('先亮起上一阶'));
+    assert.deepEqual(env.errors, []);
+  } finally { env.close(); }
+});
+
+test('双胞胎算式找朋友：两堆换位点数不变，点选配对、错配可再试、完成不写必做进度', () => {
+  const env = boot();
+  const { D, L, app, doc, win, Z } = env;
+  try {
+    const ext = D.EXT_BY_ID['ext-twins'];
+    assert.equal(ext.kind, 'twins');
+    assert.equal(ext.questions.length, 4);
+    assert.equal(app.querySelectorAll('.line-ext .ext-card').length, 3, '首页选做区应多出第三张双胞胎卡');
+    const entry = app.querySelector('.line-ext .ext-card[data-ext="ext-twins"]');
+    assert.ok(entry && entry.textContent.includes('双胞胎算式 · 找朋友'));
+    assert.ok(entry.textContent.includes('找朋友 · 不算必做'));
+    Z.spoken.length = 0;
+    entry.click();
+    assert.equal(env.view().name, 'twins');
+    assert.equal(env.view().extId, 'ext-twins');
+    assert.equal(env.view().extFrom, 'home');
+    assert.equal(env.view().wasLit, false);
+    assert.ok(Z.spoken.includes(ext.intro), '进入游戏自动读玩法');
+    assert.equal(env.view().left.length, 4);
+    assert.equal(env.view().right.length, 4);
+    assert.equal(app.querySelectorAll('.twin-card').length, 8, '四张左边算式卡 + 四张右边算式卡');
+    assert.equal(app.querySelectorAll('.twins-col-left .twin-card').length, 4);
+    assert.equal(app.querySelectorAll('.twins-col-right .twin-card').length, 4);
+    assert.deepEqual(Array.from(app.querySelectorAll('.twins-col-left .twin-card'), (x) => x.getAttribute('data-id')), Array.from(ext.questions, (q) => q.id), '左边按总数量从小到大排好，供孩子选一张');
+
+    for (const q of ext.questions) {
+      const left = app.querySelector('.twin-left[data-id="' + q.id + '"]');
+      const right = app.querySelector('.twin-right[data-id="' + q.id + '"]');
+      assert.ok(left && right, q.id + ' 左右各一张');
+      assert.equal(left.querySelector('.twin-eq').textContent, q.a + '＋' + q.b + '＝?');
+      assert.equal(right.querySelector('.twin-eq').textContent, q.b + '＋' + q.a + '＝?', q.id + ' 右边把两个数换了位置');
+      assert.equal(left.querySelector('.twin-eq .twin-sum').textContent, '?', '还没选朋友前不直接亮出答案');
+      assert.equal(left.querySelectorAll('.twin-pip').length, q.answer, q.id + ' 左边点子总数');
+      assert.equal(right.querySelectorAll('.twin-pip').length, q.answer, q.id + ' 右边点数要和左边一样多');
+      const leftColors = Array.from(left.querySelectorAll('.twin-pip'), (p) => p.classList.contains('a') ? 'a' : 'b');
+      const rightColors = Array.from(right.querySelectorAll('.twin-pip'), (p) => p.classList.contains('a') ? 'a' : 'b');
+      assert.deepEqual(leftColors, Array(q.a).fill('a').concat(Array(q.b).fill('b')), q.id + ' 左卡先橙组 a 个、再蓝组 b 个');
+      assert.deepEqual(rightColors, Array(q.b).fill('b').concat(Array(q.a).fill('a')), q.id + ' 右卡只是把蓝组和橙组换了位置，颜色颗数不变');
+    }
+
+    // 先点左边一张，再点同一张变成取消；换选另一张；错配右边会保留第一张选择，允许继续找
+    env.one('twin-pick', { 'data-id': 'ext-twin-1', 'data-side': 'left' }).click();
+    assert.deepEqual(JSON.parse(JSON.stringify(env.view().selected)), { side: 'left', id: 'ext-twin-1' });
+    assert.equal(app.querySelectorAll('.twin-card.is-selected').length, 1);
+    assert.ok(app.querySelector('.twins-tip').textContent.includes('再点另一边'));
+    env.one('twin-pick', { 'data-id': 'ext-twin-1', 'data-side': 'left' }).click();
+    assert.equal(env.view().selected, null, '再点同一张可取消');
+    env.one('twin-pick', { 'data-id': 'ext-twin-2', 'data-side': 'left' }).click();
+    assert.equal(env.view().selected.id, 'ext-twin-2');
+    Z.spoken.length = 0;
+    env.one('twin-pick', { 'data-id': 'ext-twin-1', 'data-side': 'right' }).click();
+    assert.equal(env.view().matched.length, 0, '2+3 和 2+1 不是双胞胎，不能只凭有一个相同数字就配');
+    assert.equal(env.view().selected.id, 'ext-twin-2', '错配后保留第一张选择，可以继续试');
+    assert.equal(env.view().wrong, 1);
+    assert.equal(env.state().extSolved['ext-twin-2'], undefined);
+    assert.ok([D.LINES.retry1, D.LINES.retry2, D.LINES.retry3].includes(Z.spoken[Z.spoken.length - 1]), '错配读鼓励再试');
+
+    // 正确配成 2+3 / 3+2
+    Z.spoken.length = 0;
+    env.one('twin-pick', { 'data-id': 'ext-twin-2', 'data-side': 'right' }).click();
+    assert.deepEqual(JSON.parse(JSON.stringify(env.view().matched)), ['ext-twin-2']);
+    assert.equal(env.view().selected, null);
+    assert.equal(env.view().lastMatch, 'ext-twin-2');
+    assert.equal(env.state().extSolved['ext-twin-2'], true, '配成一对立即记入选做进度');
+    assert.ok(Z.spoken.includes(ext.questions[1].doneSay));
+    assert.ok(Z.spoken.includes(D.LINES.addSwap), '配成要读两堆换一换还是一样多');
+    assert.equal(app.querySelectorAll('.twin-card.is-matched').length, 2);
+    assert.ok(Array.from(app.querySelectorAll('.twin-card.is-matched')).every((x) => x.disabled), '已找到的双胞胎卡锁定');
+    const cheerText = app.querySelector('.twins-cheer').textContent;
+    assert.ok(cheerText.includes('2') && cheerText.includes('3') && cheerText.includes('5'), '配对成功栏显示 2+3 ⇄ 3+2，都是 5');
+    assert.ok(app.querySelector('.twins-meter').textContent.includes('1') && app.querySelector('.twins-meter').textContent.includes('4'));
+    assert.equal(doc.activeElement, env.one('twin-pick', { 'data-id': 'ext-twin-1', 'data-side': 'left' }), '配对后焦点回下一张未配卡');
+
+    // 中途退出再进：只出还没找到的 3 对；这次允许先从右边点起
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(env.view().name, 'home');
+    assert.equal(Object.keys(env.state().extSolved).length, 1);
+    env.one('start-ext', { 'data-ext': 'ext-twins' }).click();
+    assert.equal(env.view().name, 'twins');
+    assert.equal(env.view().extFrom, 'home');
+    assert.equal(env.view().left.length, 3, '只出还没配对的三对');
+    assert.equal(env.view().right.length, 3);
+    assert.equal(app.querySelectorAll('.twin-card').length, 6);
+    assert.equal(app.querySelector('.twin-card[data-id="ext-twin-2"]'), null, '已经找到的双胞胎不再占位置');
+    let guard = 0;
+    while (!env.view().done && guard++ < 6) {
+      const id = env.view().left.find((x) => env.view().matched.indexOf(x) < 0);
+      const firstSide = guard === 1 ? 'right' : 'left';
+      env.one('twin-pick', { 'data-id': id, 'data-side': firstSide }).click();
+      assert.equal(app.querySelectorAll('.twin-card.is-selected').length, 1);
+      env.one('twin-pick', { 'data-id': id, 'data-side': firstSide === 'right' ? 'left' : 'right' }).click();
+    }
+    assert.equal(guard, 3);
+    assert.equal(env.view().done, true);
+    assert.equal(env.view().matched.length, 3);
+    assert.ok(Z.spoken.includes(ext.doneSay), '全部找到读出完成语音');
+    assert.equal(doc.activeElement, env.one('twins-finish'), '完成后焦点到结算按钮');
+    for (const q of ext.questions) assert.equal(env.state().extSolved[q.id], true);
+    assert.equal(Object.keys(env.state().bSolved).length, 0, '双胞胎游戏只写 extSolved，不写必做题');
+    assert.equal(L.isWorkOpen(env.state()), false, '不影响必做解锁');
+    assert.equal(L.isStepOpen(env.state(), 'B2'), false);
+    assert.ok(app.querySelector('.twins-result'));
+    assert.equal(app.querySelectorAll('.twin-summary-item').length, 4);
+    assert.equal(env.text().includes('亮灯啦'), false);
+    env.one('twins-finish').click();
+    assert.equal(env.view().name, 'b-done');
+    assert.equal(env.view().extId, 'ext-twins');
+    assert.equal(env.view().fresh, true);
+    assert.equal(env.view().extFrom, 'home');
+    assert.equal(app.querySelector('.big-lamp'), null);
+    assert.ok(env.text().includes('挑战完成'));
+
+    // 完成后重玩：四对重新发牌，fresh=false；Esc 回首页
+    env.one('start-ext', { 'data-ext': 'ext-twins' }).click();
+    assert.equal(env.view().name, 'twins');
+    assert.equal(env.view().left.length, 4);
+    assert.equal(env.view().matched.length, 0);
+    assert.equal(env.view().wasLit, true);
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(env.view().name, 'home');
+    assert.equal(app.querySelectorAll('.line-ext .ext-card.is-done').length, 1);
+    assert.equal(app.querySelectorAll('.line-ext .ext-card[data-ext="ext-twins"] .ext-pips i.on').length, 4);
     assert.deepEqual(env.errors, []);
   } finally { env.close(); }
 });
@@ -586,7 +716,7 @@ test('A 线：24 个字 × 所有题型，从字表进入、答错可重试、�
     env.one('go-bstep', { 'data-step': 'B7' }).click();
     assert.equal(env.view().name, 'work-list');
     assert.equal(env.acts('go-work').length, 6);
-    assert.equal(env.acts('start-ext').length, 2);
+    assert.equal(env.acts('start-ext').length, 3);
     // 回厂
     env.clickAct('nav-home');
     assert.equal(env.view().name, 'home');
@@ -933,7 +1063,7 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
     }
     // 工单栏：6 张工单待做 + 2 个选做拓展
     assert.equal(env.acts('go-work').length, 6);
-    assert.equal(env.acts('start-ext').length, 2);
+    assert.equal(env.acts('start-ext').length, 3);
     assert.ok(env.text().includes('综合工单'));
     // 回首页 -> B6 已亮灯、B7 可点、出现 6 张工单
     env.clickAct('nav-home');
@@ -962,7 +1092,7 @@ test('B 线：按台阶做完 B1–B6（48 题），每阶亮灯解锁下一阶�
   } finally { env.close(); }
 });
 
-test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 → B7 亮灯；拓展 2 项可选做', async () => {
+test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 → B7 亮灯；拓展 3 项可选做', async () => {
   const env = boot();
   const { D, L, app, Z, doc, win } = env;
   try {
@@ -1206,7 +1336,7 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
     // ---------- 选做拓展：从工单栏点入 ----------
     env.one('go-bstep', { 'data-step': 'B7' }).click();
     assert.equal(env.view().name, 'work-list');
-    for (const ext of D.EXTS) {
+    for (const ext of D.EXTS.filter((e) => e.kind !== 'twins')) {
       env.clickAct('start-ext', { 'data-ext': ext.id });
       assert.equal(env.view().name, 'b-play');
       assert.equal(env.view().extId, ext.id);
@@ -1262,7 +1392,39 @@ test('综合工单：家长解锁 → 6 张工单逐张答→动手→入库 →
       env.one('b-done-worklist').click();
       assert.equal(env.view().name, 'work-list');
     }
-    assert.equal(app.querySelectorAll('.ext-card.is-done').length, 2, '两个拓展卡都应显示已完成');
+    // 第三张选做卡：双胞胎算式找朋友（从工单栏进入）
+    const twins = D.EXT_BY_ID['ext-twins'];
+    Z.spoken.length = 0;
+    env.clickAct('start-ext', { 'data-ext': 'ext-twins' });
+    assert.equal(env.view().name, 'twins');
+    assert.equal(env.view().extId, 'ext-twins');
+    assert.equal(env.view().extFrom, 'work-list');
+    assert.ok(Z.spoken.includes(twins.intro), '进入双胞胎游戏要读玩法');
+    assert.equal(app.querySelector('.topbar .tb-btn.back').getAttribute('data-act'), 'nav-worklist');
+    let twinGuard = 0;
+    while (!env.view().done && twinGuard++ < 8) {
+      const id = env.view().left.find((x) => env.view().matched.indexOf(x) < 0);
+      env.one('twin-pick', { 'data-id': id, 'data-side': 'left' }).click();
+      env.one('twin-pick', { 'data-id': id, 'data-side': 'right' }).click();
+    }
+    assert.equal(twinGuard, 4);
+    assert.equal(env.view().done, true);
+    assert.equal(env.view().matched.length, 4);
+    for (const q of twins.questions) assert.equal(env.state().extSolved[q.id], true, q.id + ' 应记入选做进度');
+    assert.equal(env.state().bSolved && Object.keys(env.state().bSolved).length, 0, '双胞胎游戏不写必做题');
+    assert.ok(app.querySelector('.twins-result .twins-summary'));
+    assert.equal(app.querySelectorAll('.twin-summary-item').length, 4);
+    env.one('twins-finish').click();
+    assert.equal(env.view().name, 'b-done');
+    assert.equal(env.view().extId, 'ext-twins');
+    assert.equal(env.view().extFrom, 'work-list');
+    assert.equal(env.view().fresh, true);
+    assert.ok(env.text().includes('选做小挑战'));
+    assert.equal(app.querySelector('.big-lamp'), null);
+    assert.equal(app.querySelector('.topbar .tb-btn.back').getAttribute('data-act'), 'nav-worklist');
+    env.one('b-done-worklist').click();
+    assert.equal(env.view().name, 'work-list');
+    assert.equal(app.querySelectorAll('.ext-card.is-done').length, 3, '三张选做卡都应显示已完成');
     // 重做拓展：fresh=false
     env.one('start-ext', { 'data-ext': 'ext-ten' }).click();
     assert.equal(env.view().extFrom, 'work-list');
@@ -1505,12 +1667,12 @@ test('语音：没有中文系统声音时回退内置；有中文声音才调�
   } finally { env2.close(); }
 });
 
-test('离线产物：web/index.html 单文件、内嵌 326 条语音、无外链、无未替换占位符', () => {
+test('离线产物：web/index.html 单文件、内嵌 328 条语音、无外链、无未替换占位符', () => {
   const htmlPath = path.join(ROOT, 'web', 'index.html');
   assert.ok(fs.existsSync(htmlPath), '先运行 node tools/build.mjs');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const size = fs.statSync(htmlPath).size;
-  // 至少 4MB（326 条语音内嵌）；单文件
+  // 至少 4MB（328 条语音内嵌）；单文件
   assert.ok(size > 4 * 1024 * 1024, '单文件应内嵌语音，当前 ' + size);
   for (const marker of ['<!--STYLE-->', '<!--DATA-->', '<!--LOGIC-->', '<!--AUDIO-->', '<!--APP-->']) {
     assert.ok(!html.includes(marker), '残留占位符 ' + marker);
@@ -1532,7 +1694,7 @@ test('离线产物：web/index.html 单文件、内嵌 326 条语音、无外链
   assert.deepEqual(externalRefs, [], '发现外链资源');
   assert.ok(!/@import\s+url\(\s*["']?https?:/i.test(html), 'CSS 不应 @import 外网');
   assert.ok(!/url\(\s*["']?https?:\/\//i.test(html), 'CSS 不应引用外网 url()');
-  // 音频清单：326 条，每条有对应 mp3 且大小正常
+  // 音频清单：328 条，每条有对应 mp3 且大小正常
   const audioDir = path.join(ROOT, 'web', 'audio');
   const index = JSON.parse(fs.readFileSync(path.join(audioDir, 'index.json'), 'utf8'));
   assert.equal(Object.keys(index).length, VOICE_COUNT);

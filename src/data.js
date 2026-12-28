@@ -436,6 +436,17 @@
         { id: 'ext-ten-5', type: 'split', form: 'digit', total: 10, given: 9, answer: 1, prompt: '9 再添几就是 10？', doneSay: '对啦，9 再添 1 就是 10。' },
         { id: 'ext-ten-6', type: 'split', form: 'digit', total: 10, given: 6, answer: 4, prompt: '6 再加几就是 10？', doneSay: '对啦，6 再添 4 就是 10。' }
       ]
+    },
+    {
+      id: 'ext-twins', name: '双胞胎算式 · 找朋友', icon: '👯', kind: 'twins',
+      intro: '双胞胎算式找朋友。先点左边的一张算式卡，再在右边找出两个数换了位置、合起来总数一样的那一张。',
+      doneSay: '四对双胞胎算式都找到朋友啦，真棒！',
+      questions: [
+        { id: 'ext-twin-1', type: 'twins', a: 1, b: 2, answer: 3, doneSay: '1 加 2 等于 3，答对啦！' },
+        { id: 'ext-twin-2', type: 'twins', a: 2, b: 3, answer: 5, doneSay: '2 加 3 等于 5，答对啦！' },
+        { id: 'ext-twin-3', type: 'twins', a: 3, b: 4, answer: 7, doneSay: '3 加 4 等于 7，答对啦！' },
+        { id: 'ext-twin-4', type: 'twins', a: 7, b: 2, answer: 9, doneSay: '7 加 2 等于 9，答对啦！' }
+      ]
     }
   ];
   const EXT_BY_ID = {};
@@ -515,6 +526,7 @@
     });
     Object.keys(LINES).forEach(function (k) { add(LINES[k]); });
     PRAISE.forEach(add);
+    EXTS.forEach(function (e) { add(e.intro); add(e.doneSay); });
     return uniq(out);
   }
 
